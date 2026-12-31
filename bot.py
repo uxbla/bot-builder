@@ -11,7 +11,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton,
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, PicklePersistence, filters
 
 logging.basicConfig(level=logging.INFO)
-log = logging.getLogger("bruz-builder")
+log = logging.getLogger("xenomaker-bot")
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
 GEMINI_KEY = os.getenv("GEMINI_KEY", "")
 MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
@@ -53,7 +53,7 @@ def kinds_menu():
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear()
     await update.effective_message.reply_text(
-        "Salom! Men BRUZ Bot Builder. Sizning g‘oyangiz asosida Telegram bot kodini yaratib, ZIP fayl qilib yuboraman.\n\nKerakli bo‘limni tanlang:",
+        "Salom! Men XenoMaker. Sizning g‘oyangiz asosida Telegram bot kodini yaratib, ZIP fayl qilib yuboraman.\n\nKerakli bo‘limni tanlang:",
         reply_markup=menu())
 
 async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -84,7 +84,7 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "2. Yangi bot uchun nom tanlang.\n"
             "3. Username kiriting. U bot bilan tugashi kerak.\n"
             "4. BotFather sizga maxsus API token beradi.\n\n"
-            "Keyin BRUZ Builder’da tayyor shablonni tanlaysiz. Qolgan loyiha kodini Builder tayyorlaydi. "
+            "Keyin XenoMaker’da tayyor shablonni tanlaysiz. Qolgan loyiha kodini Builder tayyorlaydi. "
             "Tokenni bu chatga yubormang. Keyinchalik uni alohida himoyalangan sahifada ulaysiz.",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("🧱 Shablonlarni ko‘rish", callback_data="templates")],
@@ -163,7 +163,7 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif data == "guide":
         await q.edit_message_text("1. Bot turini yoki tayyor shablonni tanlang.\n2. Bot vazifalarini yozing.\n3. AI loyiha fayllarini tayyorlaydi.\n4. ZIP arxivni yuklab, README.md ko‘rsatmalariga amal qiling.\n\nYangi bot tokenini faqat @BotFather beradi. Tokenni bu chatga yubormang.", reply_markup=menu())
     elif data == "about":
-        await q.edit_message_text("BRUZ Bot Builder — Telegram botlar uchun kod loyihalarini o‘zbek tilida tayyorlaydigan AI yordamchi. Kod avtomatik ishga tushirilmaydi.", reply_markup=menu())
+        await q.edit_message_text("XenoMaker — Telegram botlar uchun kod loyihalarini o‘zbek tilida tayyorlaydigan AI yordamchi. Kod avtomatik ishga tushirilmaydi.", reply_markup=menu())
     elif data.startswith("kind:"):
         kind = data.split(":", 1)[1]
         if kind not in KINDS:
@@ -414,7 +414,7 @@ def main():
     app.add_handler(CommandHandler("cancel", cancel))
     app.add_handler(CallbackQueryHandler(buttons))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, text_message))
-    log.info("BRUZ Bot Builder ishga tushdi")
+    log.info("XenoMaker ishga tushdi")
     hostname = os.getenv("RENDER_EXTERNAL_HOSTNAME", "").strip()
     if hostname:
         port = int(os.getenv("PORT", "10000"))
