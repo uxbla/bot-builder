@@ -57,7 +57,7 @@
 
   const API = "https://bot-builder-28lg.onrender.com/api";
   async function api(path, options = {}) {
-    if (!tg || !tg.initData) throw new Error("Ilovani Telegram ichidan /start orqali oching.");
+    if (!tg || !tg.initData) throw new Error("XenoMaker’ni Telegram ichidagi Ilovani ochish tugmasi yoki asosiy ilova havolasi orqali oching.");
     const response = await fetch(API + path, {
       ...options,
       headers: {
