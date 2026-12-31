@@ -57,7 +57,54 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         reply_markup=menu())
 
 async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.effective_message.reply_text("/start — menyu\n/create — bot yaratish\n/cancel — bekor qilish\n/help — yordam\n\nMaxfiy token yoki parolni chatga yubormang.")
+    await update.effective_message.reply_text("/start — bosh menyu\\n/refresh — menyuni yangilash\\n/create — bot yaratish\\n/bots — mening botlarim\\n/ai — AI ustaxonasi\\n/templates — tayyor shablonlar\\n/cancel — bekor qilish\\n/help — yordam\\n\\nMaxfiy token yoki parolni chatga yubormang.", reply_markup=ai_controls() if context.user_data.get("waiting_ai") else menu())
+
+
+async def refresh(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    context.user_data.clear()
+    await update.effective_message.reply_text("Menyu yangilandi.", reply_markup=ReplyKeyboardRemove())
+    await update.effective_message.reply_text("XenoMaker bosh menyusi:", reply_markup=menu())
+
+
+async def bots_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    saved = context.bot_data.get("saved_bots", {}).get(str(update.effective_user.id), [])
+    if not saved:
+        await update.effective_message.reply_text("Hozircha saqlangan loyihalaringiz yo‘q.", reply_markup=menu())
+        return
+    lines = ["📂 Mening botlarim", ""]
+    for i, item in enumerate(saved[-20:], 1):
+        lines.append("{}. {}\\n   {}".format(i, item.get("name", "Loyiha"), item.get("summary", "")))
+    await update.effective_message.reply_text("\\n".join(lines), reply_markup=menu())
+
+
+async def ai_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    saved = context.bot_data.get("saved_bots", {}).get(str(update.effective_user.id), [])
+    editable = [(i, item) for i, item in enumerate(saved) if item.get("files")]
+    if not editable:
+        await update.effective_message.reply_text("Avval bot loyihasini yarating. Keyin AI ustaxonasida uni takomillashtirasiz.", reply_markup=menu())
+        return
+    rows = [[InlineKeyboardButton("🛠 " + str(item.get("name", "Loyiha"))[:45], callback_data="ai_project:{}".format(i))] for i, item in editable[-20:]]
+    await update.effective_message.reply_text("Qaysi loyihani AI bilan rivojlantiramiz?", reply_markup=InlineKeyboardMarkup(rows))
+
+
+async def templates_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    rows = [[InlineKeyboardButton("{}. {}".format(i, item[0]), callback_data="tpl:{}".format(key))] for i, (key, item) in enumerate(TEMPLATES.items(), 1)]
+    await update.effective_message.reply_text("Tayyor shablonlardan birini tanlang:", reply_markup=InlineKeyboardMarkup(rows))
+
+
+async def set_commands(app):
+    from telegram import BotCommand
+    await app.bot.set_my_commands([
+        BotCommand("start", "Bosh menyu"),
+        BotCommand("refresh", "Menyuni yangilash"),
+        BotCommand("create", "Yangi bot yaratish"),
+        BotCommand("bots", "Mening botlarim"),
+        BotCommand("ai", "AI loyiha ustaxonasi"),
+        BotCommand("templates", "Tayyor shablonlar"),
+        BotCommand("cancel", "Jarayonni bekor qilish"),
+        BotCommand("help", "Yordam"),
+    ])
+
 
 async def create(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear()
@@ -306,8 +353,9 @@ def zip_project(project):
 
 def ai_controls():
     return ReplyKeyboardMarkup(
-        [[KeyboardButton("📦 ZIP faylni olish")],
-         [KeyboardButton("❌ Bekor qilish"), KeyboardButton("🏠 Menyu")]],
+        [[KeyboardButton("📦 ZIP faylni olish"), KeyboardButton("🏠 Menyu")],
+         [KeyboardButton("❌ Bekor qilish"), KeyboardButton("/refresh")],
+         [KeyboardButton("/start"), KeyboardButton("/help")]],
         resize_keyboard=True,
         is_persistent=True,
         input_field_placeholder="AIga topshiriq yozing...",
@@ -407,10 +455,14 @@ def main():
     if not TOKEN:
         raise RuntimeError("TELEGRAM_BOT_TOKEN kiritilmagan.")
     persistence = PicklePersistence(filepath="bot_builder_data.pkl")
-    app = Application.builder().token(TOKEN).persistence(persistence).build()
+    app = Application.builder().token(TOKEN).persistence(persistence).post_init(set_commands).build()
     app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("refresh", refresh))
     app.add_handler(CommandHandler("help", help_cmd))
     app.add_handler(CommandHandler("create", create))
+    app.add_handler(CommandHandler("bots", bots_cmd))
+    app.add_handler(CommandHandler("ai", ai_cmd))
+    app.add_handler(CommandHandler("templates", templates_cmd))
     app.add_handler(CommandHandler("cancel", cancel))
     app.add_handler(CallbackQueryHandler(buttons))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, text_message))
