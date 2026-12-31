@@ -16,6 +16,7 @@ import zipfile
 import httpx
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup, ReplyKeyboardRemove, Update, WebAppInfo
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, PicklePersistence, filters
+from telegram.request import HTTPXRequest
 
 logging.basicConfig(level=logging.INFO)
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -675,17 +676,27 @@ async def health(request):
     return web.json_response({"ok": True, "service": "xenomaker-api"})
 
 
+async def register_telegram(telegram_app, webhook_url):
+    while True:
+        try:
+            await set_commands(telegram_app)
+            await telegram_app.bot.set_webhook(
+                url=webhook_url,
+                allowed_updates=Update.ALL_TYPES
+            )
+            log.info("Telegram webhook muvaffaqiyatli sozlandi")
+            return
+        except Exception as exc:
+            log.warning("Telegram API vaqtincha ishlamadi: %s. 20 soniyada qayta uriniladi.", type(exc).__name__)
+            await asyncio.sleep(20)
+
+
 async def run_server(telegram_app):
     hostname = os.getenv("RENDER_EXTERNAL_HOSTNAME", "").strip()
     if not hostname:
         raise RuntimeError("RENDER_EXTERNAL_HOSTNAME topilmadi.")
     await telegram_app.initialize()
-    await set_commands(telegram_app)
     await telegram_app.start()
-    await telegram_app.bot.set_webhook(
-        url=f"https://{hostname}/telegram",
-        allowed_updates=Update.ALL_TYPES
-    )
     server = web.Application(middlewares=[api_cors], client_max_size=1024 * 1024)
     server["telegram_app"] = telegram_app
     server.router.add_get("/healthz", health)
@@ -698,10 +709,14 @@ async def run_server(telegram_app):
     await runner.setup()
     site = web.TCPSite(runner, "0.0.0.0", int(os.getenv("PORT", "10000")))
     await site.start()
-    log.info("XenoMaker API va Telegram webhook ishga tushdi")
+    log.info("XenoMaker API serveri ishga tushdi")
+    webhook_task = asyncio.create_task(
+        register_telegram(telegram_app, f"https://{hostname}/telegram")
+    )
     try:
         await asyncio.Event().wait()
     finally:
+        webhook_task.cancel()
         await runner.cleanup()
         await telegram_app.stop()
         await telegram_app.shutdown()
@@ -711,7 +726,8 @@ def main():
     if not TOKEN:
         raise RuntimeError("TELEGRAM_BOT_TOKEN kiritilmagan.")
     persistence = PicklePersistence(filepath="bot_builder_data.pkl")
-    telegram_app = Application.builder().token(TOKEN).persistence(persistence).build()
+    request = HTTPXRequest(connect_timeout=25, read_timeout=25, write_timeout=25, pool_timeout=25)
+    telegram_app = Application.builder().token(TOKEN).request(request).persistence(persistence).build()
     telegram_app.add_handler(CommandHandler("start", start))
     telegram_app.add_handler(MessageHandler(filters.StatusUpdate.WEB_APP_DATA, webapp_data))
     telegram_app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, text_message))
