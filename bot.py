@@ -34,6 +34,7 @@ def menu():
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("🤖 Bot yaratish", callback_data="create")],
         [InlineKeyboardButton("📂 Mening botlarim", callback_data="my_bots")],
+        [InlineKeyboardButton("✨ AI — loyihani rivojlantirish", callback_data="ai")],
         [InlineKeyboardButton("🧱 Tayyor shablonlar (10 ta)", callback_data="templates")],
         [InlineKeyboardButton("🧩 Bot turlari", callback_data="types"), InlineKeyboardButton("📘 Qo‘llanma", callback_data="guide")],
         [InlineKeyboardButton("ℹ️ Bot haqida", callback_data="about")],
@@ -103,6 +104,35 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["template_description"] = base
         context.user_data["waiting"] = True
         await q.edit_message_text(f"Tanlandi: {title}.\n\nQo‘shimcha talablaringizni yozing. Shablonni o‘zgartirmasdan yaratish uchun: ‘Shu holicha yarat’ deb yuboring.")
+    elif data == "ai":
+        saved = context.bot_data.get("saved_bots", {}).get(str(q.from_user.id), [])
+        editable = [(i, item) for i, item in enumerate(saved) if item.get("files")]
+        if not editable:
+            await q.edit_message_text(
+                "✨ AI loyiha ustaxonasi\n\nAvval bot yarating. Yaratilgan loyiha shu yerda ko‘rinadi va AI bilan suhbat orqali uni rivojlantirasiz.",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("🤖 Bot yaratish", callback_data="create")],
+                    [InlineKeyboardButton("⬅️ Menyu", callback_data="home")],
+                ]))
+        else:
+            rows = [[InlineKeyboardButton("🛠 " + str(item.get("name", "Loyiha"))[:45], callback_data=f"ai_project:{i}")] for i, item in editable[-20:]]
+            rows.append([InlineKeyboardButton("⬅️ Menyu", callback_data="home")])
+            await q.edit_message_text("✨ AI loyiha ustaxonasi\n\nQaysi loyihani takomillashtiramiz? Tanlang, keyin AIga o‘zgartirishlaringizni yozasiz.", reply_markup=InlineKeyboardMarkup(rows))
+    elif data.startswith("ai_project:"):
+        try:
+            index = int(data.split(":", 1)[1])
+            saved = context.bot_data.get("saved_bots", {}).get(str(q.from_user.id), [])
+            project = saved[index]
+            if not project.get("files"):
+                raise ValueError("Fayllar topilmadi")
+        except (ValueError, IndexError, KeyError, TypeError):
+            await q.edit_message_text("Loyiha topilmadi. AI bo‘limidan qayta tanlang.", reply_markup=menu())
+            return
+        context.user_data.clear()
+        context.user_data["ai_project_index"] = index
+        context.user_data["waiting_ai"] = True
+        await q.edit_message_text(
+            "Tanlandi: " + str(project.get("name", "Loyiha")) + "\n\nNimani yaxshilash kerakligini yozing. Masalan: dizaynni yangila, yangi bo‘lim qo‘sh, xatolarni tuzat yoki kodni optimallashtir. AI loyihani tahrir qilib, yangilangan ZIP yuboradi.")
     elif data == "my_bots":
         saved = context.bot_data.get("saved_bots", {}).get(str(q.from_user.id), [])
         if not saved:
@@ -193,6 +223,61 @@ Faqat quyidagi formatda JSON qaytar:
     data["files"] = safe
     return data
 
+async def refine_project(project, request):
+    if not GEMINI_KEY:
+        raise RuntimeError("GEMINI_KEY sozlanmagan.")
+    existing = [{"name": name, "content": content} for name, content in project.get("files", [])]
+    prompt = f"""Sen katta tajribali Python dasturchi va dasturiy mahsulot arxitektorisan.
+Quyidagi mavjud loyihani foydalanuvchi talabiga ko‘ra professional darajada takomillashtir.
+Loyiha: {project.get('name', 'Telegram bot')}
+Hozirgi izoh: {project.get('summary', '')}
+Foydalanuvchi talabi: {request}
+Mavjud fayllar JSON: {json.dumps(existing, ensure_ascii=False)}
+
+QOIDALAR:
+- Mavjud ishlayotgan funksiyalarni saqla, faqat talabga muvofiq o‘zgartir.
+- Barcha interfeys matnlari o‘zbek tilida bo‘lsin.
+- Barcha callback va tugmalar real ishlasin.
+- Token, parol va API kalitlarni kodga yozma yoki chat orqali so‘rama.
+- Python kodini to‘liq va sintaktik to‘g‘ri qaytar. TODO, pass yoki placeholder bo‘lmasin.
+- Kerak bo‘lmagan fayllarni olib tashlama. Yangi zarur fayllarni qo‘shish mumkin.
+- requirements.txt va README.md ni yangi holatga mosla.
+- Xavfli yoki noqonuniy funksiyalar qo‘shma.
+- 8 tagacha fayl qaytar.
+
+Faqat JSON qaytar:
+{{"project_name":"nom","summary":"yangilangan izoh","files":[{{"name":"bot.py","content":"to‘liq kod"}},{{"name":"requirements.txt","content":"kutubxonalar"}},{{"name":"README.md","content":"yo‘riqnoma"}}],"run_steps":["qadam"]}}"""
+    url = "https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent"
+    async with httpx.AsyncClient(timeout=120) as client:
+        res = await client.post(url, params={"key": GEMINI_KEY}, json={
+            "contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"}})
+        res.raise_for_status()
+        body = res.json()
+    candidates = body.get("candidates") or []
+    if not candidates:
+        raise RuntimeError("AI javob qaytarmadi.")
+    raw = "\n".join(p.get("text", "") for p in candidates[0].get("content", {}).get("parts", []))
+    data = parse_json(raw)
+    safe = []
+    for item in data.get("files", [])[:8]:
+        if not isinstance(item, dict):
+            continue
+        name, content = item.get("name", ""), item.get("content", "")
+        if isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", name) and isinstance(content, str) and content.strip() and name.endswith((".py", ".md", ".txt", ".json", ".html", ".css", ".js")):
+            safe.append((name, content))
+    names = {name for name, _ in safe}
+    if "bot.py" not in names or "requirements.txt" not in names or "README.md" not in names:
+        raise ValueError("Yangilangan loyihada majburiy fayllar yetishmaydi.")
+    for name, content in safe:
+        if name.endswith(".py"):
+            try:
+                ast.parse(content, filename=name)
+            except SyntaxError as exc:
+                raise ValueError(f"{name} faylida sintaksis xatosi: {exc.msg}, qator {exc.lineno}.") from exc
+    data["files"] = safe
+    return data
+
 def zip_project(project):
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
@@ -203,6 +288,36 @@ def zip_project(project):
     return out
 
 async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if context.user_data.get("waiting_ai"):
+        request = (update.effective_message.text or "").strip()
+        if len(request) < 8:
+            await update.effective_message.reply_text("O‘zgartirish talabini biroz batafsilroq yozing.")
+            return
+        if len(request) > 3000:
+            await update.effective_message.reply_text("Matn 3000 belgidan oshmasin.")
+            return
+        index = context.user_data.get("ai_project_index", -1)
+        saved = context.bot_data.get("saved_bots", {}).get(str(update.effective_user.id), [])
+        if not isinstance(index, int) or index < 0 or index >= len(saved) or not saved[index].get("files"):
+            context.user_data.clear()
+            await update.effective_message.reply_text("Loyiha topilmadi. /start orqali AI bo‘limini qayta oching.", reply_markup=menu())
+            return
+        status = await update.effective_message.reply_text("✨ AI loyihani tahlil qilib, yaxshilayapti...")
+        try:
+            project = await refine_project(saved[index], request)
+            filename = re.sub(r"[^A-Za-z0-9_-]+", "-", str(project.get("project_name", saved[index].get("name", "telegram-bot")))).strip("-")[:40] or "telegram-bot"
+            saved[index] = {"name": str(project.get("project_name", saved[index].get("name", "Bot loyihasi")))[:80], "summary": str(project.get("summary", ""))[:180], "files": project["files"]}
+            await update.effective_message.reply_document(document=zip_project(project), filename=filename + ".zip", caption="✅ Loyiha AI yordamida takomillashtirildi. Yangilangan ZIP tayyor.")
+            await status.edit_text("Tayyor. Shu loyihani yana yaxshilash uchun AI bo‘limiga qayting.")
+        except httpx.HTTPStatusError as exc:
+            log.exception("AI loyiha tahriri HTTP xatosi")
+            await status.edit_text("AI xizmatida xatolik: HTTP " + str(exc.response.status_code) + ".")
+        except Exception:
+            log.exception("AI loyiha tahriri bajarilmadi")
+            await status.edit_text("Loyihani yangilashda xatolik. Talabni aniqlashtirib, qayta urinib ko‘ring.")
+        finally:
+            context.user_data.clear()
+        return
     if not context.user_data.get("waiting"):
         await update.effective_message.reply_text("Bot yaratish uchun /create buyrug‘ini yuboring.", reply_markup=menu())
         return
@@ -225,7 +340,7 @@ async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         project = await make_project(context.user_data.get("kind", "other"), "tajriba talab qilinmaydi", description)
         filename = re.sub(r"[^A-Za-z0-9_-]+", "-", str(project.get("project_name", "telegram-bot"))).strip("-")[:40] or "telegram-bot"
         saved_bots = context.bot_data.setdefault("saved_bots", {}).setdefault(str(update.effective_user.id), [])
-        saved_bots.append({"name": str(project.get("project_name", "Bot loyihasi"))[:80], "summary": str(project.get("summary", ""))[:180]})
+        saved_bots.append({"name": str(project.get("project_name", "Bot loyihasi"))[:80], "summary": str(project.get("summary", ""))[:180], "files": project["files"]})
         del saved_bots[:-20]
         await update.effective_message.reply_document(document=zip_project(project), filename=filename + ".zip", caption="✅ " + str(project.get("project_name", "Bot loyihasi")) + " tayyor! README.md faylidagi ko‘rsatmalarni bajaring. Tokenni chatga yubormang.")
         await status.edit_text("Tayyor. Yana bot yaratish uchun /create yuboring.")
