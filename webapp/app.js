@@ -4,13 +4,23 @@
   if (tg) {
     tg.ready();
     tg.expand();
-    if (tg.setHeaderColor) tg.setHeaderColor("#ffffff");
-    if (tg.setBackgroundColor) tg.setBackgroundColor("#ffffff");
+    
   }
   const view = document.getElementById("view");
   const avatar = document.getElementById("profile-avatar");
   if (!view || !avatar) return;
   const user = tg && tg.initDataUnsafe ? tg.initDataUnsafe.user : null;
+  const themeButton = document.getElementById("theme-toggle");
+  const savedTheme = (() => { try { return localStorage.getItem("xenomaker-theme"); } catch (_) { return null; } })();
+  function applyTheme(theme) {
+    document.documentElement.dataset.theme = theme;
+    if (themeButton) { themeButton.textContent = theme === "dark" ? "☀" : "◐"; themeButton.setAttribute("aria-label", theme === "dark" ? "Yorug‘ rejim" : "Tungi rejim"); }
+    try { localStorage.setItem("xenomaker-theme", theme); } catch (_) {}
+    if (tg && tg.setHeaderColor) tg.setHeaderColor(theme === "dark" ? "#101114" : "#ffffff");
+    if (tg && tg.setBackgroundColor) tg.setBackgroundColor(theme === "dark" ? "#101114" : "#ffffff");
+  }
+  applyTheme(savedTheme === "dark" ? "dark" : "light");
+  if (themeButton) themeButton.addEventListener("click", () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
   if (user && user.first_name) avatar.textContent = user.first_name.slice(0, 1).toUpperCase();
 
   const templates = [
@@ -149,6 +159,7 @@
     if (target.dataset.action === "bots") send("bots");
   });
 
+  document.querySelectorAll(".tab-icon").forEach(node => { node.innerHTML = icon(node.dataset.icon); });
   avatar.addEventListener("click", profilePage);
   home();
 })();
