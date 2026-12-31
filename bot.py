@@ -45,6 +45,7 @@ def kinds_menu():
         [InlineKeyboardButton("🧠 AI yordamchi bot", callback_data="kind:ai")],
         [InlineKeyboardButton("⚙️ Maxsus bot", callback_data="kind:custom")],
         [InlineKeyboardButton("✨ Boshqa g‘oya", callback_data="kind:other")],
+        [InlineKeyboardButton("💡 Mening g‘oyam yo‘q", callback_data="no_idea")],
         [InlineKeyboardButton("⬅️ Menyu", callback_data="home")],
     ])
 
@@ -75,6 +76,19 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif data == "create":
         context.user_data.clear()
         await q.edit_message_text("Qanday turdagi bot yaratamiz?", reply_markup=kinds_menu())
+    elif data == "no_idea":
+        await q.edit_message_text(
+            "Muammo emas. Avval Telegram’da @BotFather’ni oching:\n\n"
+            "1. /newbot buyrug‘ini yuboring.\n"
+            "2. Yangi bot uchun nom tanlang.\n"
+            "3. Username kiriting. U bot bilan tugashi kerak.\n"
+            "4. BotFather sizga maxsus API token beradi.\n\n"
+            "Keyin BRUZ Builder’da tayyor shablonni tanlaysiz. Qolgan loyiha kodini Builder tayyorlaydi. "
+            "Tokenni bu chatga yubormang. Keyinchalik uni alohida himoyalangan sahifada ulaysiz.",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("🧱 Shablonlarni ko‘rish", callback_data="templates")],
+                [InlineKeyboardButton("⬅️ Orqaga", callback_data="create")],
+            ]))
     elif data == "templates":
         rows = [[InlineKeyboardButton(f"{i}. {item[0]}", callback_data=f"tpl:{key}")] for i, (key, item) in enumerate(TEMPLATES.items(), 1)]
         rows.append([InlineKeyboardButton("⬅️ Menyu", callback_data="home")])
@@ -86,7 +100,6 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
         title, base = TEMPLATES[key]
         context.user_data.clear()
         context.user_data["kind"] = "custom"
-        context.user_data["experience"] = "no"
         context.user_data["template_description"] = base
         context.user_data["waiting"] = True
         await q.edit_message_text(f"Tanlandi: {title}.\n\nQo‘shimcha talablaringizni yozing. Shablonni o‘zgartirmasdan yaratish uchun: ‘Shu holicha yarat’ deb yuboring.")
@@ -102,7 +115,7 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif data == "types":
         await q.edit_message_text("🛟 Yordamchi bot — savollar va murojaatlar.\n\n🧠 AI yordamchi — AI bilan suhbat.\n\n⚙️ Maxsus bot — buyurtma, test, ro‘yxatdan o‘tish va boshqa vazifalar.\n\n✨ Boshqa — o‘z g‘oyangiz.", reply_markup=menu())
     elif data == "guide":
-        await q.edit_message_text("1. Bot turini tanlang.\n2. Avval bot yaratganingizni belgilang.\n3. G‘oyangizni yozing.\n4. AI kod fayllarini tayyorlaydi.\n5. ZIP arxivni yuklab, hostingga joylaysiz.\n\nYangi bot tokenini faqat @BotFather beradi. Tokenni bu chatga yubormang.", reply_markup=menu())
+        await q.edit_message_text("1. Bot turini yoki tayyor shablonni tanlang.\n2. Bot vazifalarini yozing.\n3. AI loyiha fayllarini tayyorlaydi.\n4. ZIP arxivni yuklab, README.md ko‘rsatmalariga amal qiling.\n\nYangi bot tokenini faqat @BotFather beradi. Tokenni bu chatga yubormang.", reply_markup=menu())
     elif data == "about":
         await q.edit_message_text("BRUZ Bot Builder — Telegram botlar uchun kod loyihalarini o‘zbek tilida tayyorlaydigan AI yordamchi. Kod avtomatik ishga tushirilmaydi.", reply_markup=menu())
     elif data.startswith("kind:"):
@@ -110,13 +123,8 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if kind not in KINDS:
             return
         context.user_data["kind"] = kind
-        await q.edit_message_text("Tanlandi: " + KINDS[kind] + ".\n\nOldin Telegram bot yaratganmisiz?", reply_markup=InlineKeyboardMarkup([
-            [InlineKeyboardButton("Ha", callback_data="exp:yes"), InlineKeyboardButton("Yo‘q", callback_data="exp:no")],
-            [InlineKeyboardButton("⬅️ Orqaga", callback_data="create")]]))
-    elif data.startswith("exp:"):
-        context.user_data["experience"] = data.split(":", 1)[1]
         context.user_data["waiting"] = True
-        await q.edit_message_text("Endi botingiz nima ish bajarishini batafsil yozing. Kerakli tugmalar va funksiyalarni ham kiriting. Maxfiy token yoki parol yubormang.")
+        await q.edit_message_text("Tanlandi: " + KINDS[kind] + ".\n\nBot nima ish bajarishini yozing. Kerakli tugma va funksiyalarni ham kiriting. Maxfiy token yoki parol yubormang.")
 
 def parse_json(raw):
     raw = raw.strip()
@@ -214,7 +222,7 @@ async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["waiting"] = False
     status = await update.effective_message.reply_text("⏳ Bot loyihasi tayyorlanmoqda...")
     try:
-        project = await make_project(context.user_data.get("kind", "other"), context.user_data.get("experience", "no"), description)
+        project = await make_project(context.user_data.get("kind", "other"), "tajriba talab qilinmaydi", description)
         filename = re.sub(r"[^A-Za-z0-9_-]+", "-", str(project.get("project_name", "telegram-bot"))).strip("-")[:40] or "telegram-bot"
         saved_bots = context.bot_data.setdefault("saved_bots", {}).setdefault(str(update.effective_user.id), [])
         saved_bots.append({"name": str(project.get("project_name", "Bot loyihasi"))[:80], "summary": str(project.get("summary", ""))[:180]})
