@@ -467,11 +467,21 @@ async def webapp_data(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if len(description) < 12 or len(description) > 3000:
             await message.reply_text("Bot vazifasi 12–3000 belgi oralig‘ida bo‘lishi kerak.", reply_markup=menu())
             return
-        context.user_data.clear()
-        context.user_data["kind"] = "other"
-        context.user_data["waiting"] = True
-        await message.reply_text("🤖 Yangi bot yaratish boshlandi. Ilovadagi g‘oyangiz qabul qilindi. Endi qo‘shimcha talablarni yuboring yoki shu g‘oya asosida yaratish uchun /create buyrug‘ini ishlating.", reply_markup=menu())
-        context.user_data["initial_description"] = description
+        status = await message.reply_text("⏳ Ilovadagi g‘oyangiz asosida bot loyihasi tayyorlanmoqda...")
+        try:
+            project = await make_project("other", "tajriba talab qilinmaydi", description)
+            saved = context.bot_data.setdefault("saved_bots", {}).setdefault(str(update.effective_user.id), [])
+            saved.append({"name": str(project.get("project_name", "Bot loyihasi"))[:80], "summary": str(project.get("summary", ""))[:180], "files": project["files"]})
+            del saved[:-20]
+            filename = re.sub(r"[^A-Za-z0-9_-]+", "-", str(project.get("project_name", "telegram-bot"))).strip("-")[:40] or "telegram-bot"
+            await status.edit_text("✅ Bot loyihangiz tayyor.")
+            await message.reply_document(document=zip_project(project), filename=filename + ".zip", caption="XenoMaker loyihani tayyorladi. README.md faylini o‘qing. Tokenni chatga yubormang.")
+        except httpx.HTTPStatusError as exc:
+            log.exception("Mini App loyiha yaratish HTTP xatosi")
+            await status.edit_text("AI xizmatida xatolik: HTTP " + str(exc.response.status_code) + ".")
+        except Exception:
+            log.exception("Mini App loyiha yaratilmadi")
+            await status.edit_text("Loyiha yaratishda xatolik. Keyinroq qayta urinib ko‘ring.")
     elif action == "template":
         try:
             index = int(payload.get("templateIndex", -1))
