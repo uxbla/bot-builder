@@ -1,32 +1,24 @@
-# BRUZ Bot Builder AI
+# BRUZ Bot Builder
 
-Foydalanuvchi yozgan topshiriq asosida bot loyihasi kodini yaratadigan web-ilova.
+O‘zbek tilida ishlaydigan Telegram bot yaratish yordamchisi.
 
-## Texnologiyalar
-- HTML, CSS, JavaScript
-- Vercel Serverless Function
-- Google Gemini API
+## Imkoniyatlar
+- Yordamchi, AI yordamchi, maxsus va boshqa turdagi botlar
+- Bot yaratish tajribasini so‘rash
+- Foydalanuvchi g‘oyasi asosida Python kod va loyiha fayllarini yaratish
+- ZIP arxiv yuborish
+- /start, /create, /help va /cancel buyruqlari
 
-## Ishga tushirish
-1. Repository'ni Vercel'ga ulang.
-2. Vercel → Settings → Environment Variables bo‘limida `GEMINI_KEY` nomli o‘zgaruvchi yarating.
-3. Google AI Studio'dan olingan API kalitini qiymat sifatida kiriting.
-4. Loyihani qayta deploy qiling.
+## Muhim
+Telegram yangi bot tokenini faqat rasmiy @BotFather beradi. BRUZ Bot Builder token yaratmaydi va maxfiy tokenni chatga yuborishni so‘ramaydi. U kod loyihasini yaratadi, lekin kodni avtomatik ishga tushirmaydi.
 
-API kalitini hech qachon frontend kodiga yoki GitHub repository'ga joylamang.
+## Render
+1. Repozitoriyani Render'ga ulang va render.yaml orqali Background Worker yarating.
+2. Environment bo‘limida TELEGRAM_BOT_TOKEN va GEMINI_KEY qiymatlarini kiriting.
+3. GEMINI_MODEL qiymatini gemini-2.5-flash qilib qoldiring.
+4. Deploy tugagach, botga /start yuboring.
 
-## API
-`POST /api/generate`
+## Lokal ishga tushirish
+Python 3.11+ kerak. requirements.txt kutubxonalarini o‘rnating, TELEGRAM_BOT_TOKEN va GEMINI_KEY muhit o‘zgaruvchilarini belgilang, keyin python bot.py buyrug‘ini bajaring.
 
-Body:
-```json
-{
-  "type": "Telegram bot (Python)",
-  "prompt": "Salomlashuvchi Telegram bot yarat"
-}
-```
-
-Javob:
-```json
-{ "result": "AI yaratgan loyiha..." }
-```
+Haqiqiy kalitlarni GitHub'ga yuklamang. .env.example faqat namuna.
