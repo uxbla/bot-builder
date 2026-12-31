@@ -236,6 +236,30 @@ def parse_json(raw):
             raise ValueError("AI javob formati noto‘g‘ri")
         return json.loads(raw[a:b + 1])
 
+
+async def gemini_generate(prompt, timeout):
+    url = "https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent"
+    headers = {"x-goog-api-key": GEMINI_KEY}
+    payload = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {"temperature": 0.25, "responseMimeType": "application/json"}
+    }
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        for attempt in range(3):
+            try:
+                res = await client.post(url, headers=headers, json=payload)
+                if res.status_code in (429, 500, 502, 503, 504) and attempt < 2:
+                    await asyncio.sleep(2 ** (attempt + 1))
+                    continue
+                res.raise_for_status()
+                return res.json()
+            except (httpx.TimeoutException, httpx.NetworkError):
+                if attempt >= 2:
+                    raise
+                await asyncio.sleep(2 ** (attempt + 1))
+    raise RuntimeError("Gemini xizmatidan javob olinmadi.")
+
+
 async def make_project(kind, experience, description):
     if not GEMINI_KEY:
         raise RuntimeError("GEMINI_KEY sozlanmagan.")
@@ -260,13 +284,7 @@ MAJBURIY TALABLAR:
 
 Faqat quyidagi formatda JSON qaytar:
 {{"project_name":"nom","summary":"qisqa izoh","files":[{{"name":"bot.py","content":"to‘liq kod"}},{{"name":"requirements.txt","content":"kutubxonalar"}},{{"name":"README.md","content":"yo‘riqnoma"}},{{"name":".env.example","content":"namuna"}}],"run_steps":["qadam"]}}"""
-    url = "https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent"
-    async with httpx.AsyncClient(timeout=90) as client:
-        res = await client.post(url, params={"key": GEMINI_KEY}, json={
-            "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {"temperature": 0.25, "responseMimeType": "application/json"}})
-        res.raise_for_status()
-        body = res.json()
+    body = await gemini_generate(prompt, 90)
     candidates = body.get("candidates") or []
     if not candidates:
         raise RuntimeError("AI javob qaytarmadi.")
@@ -316,13 +334,7 @@ QOIDALAR:
 
 Faqat JSON qaytar:
 {{"project_name":"nom","summary":"yangilangan izoh","files":[{{"name":"bot.py","content":"to‘liq kod"}},{{"name":"requirements.txt","content":"kutubxonalar"}},{{"name":"README.md","content":"yo‘riqnoma"}}],"run_steps":["qadam"]}}"""
-    url = "https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent"
-    async with httpx.AsyncClient(timeout=120) as client:
-        res = await client.post(url, params={"key": GEMINI_KEY}, json={
-            "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"}})
-        res.raise_for_status()
-        body = res.json()
+    body = await gemini_generate(prompt, 120)
     candidates = body.get("candidates") or []
     if not candidates:
         raise RuntimeError("AI javob qaytarmadi.")
