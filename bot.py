@@ -1,0 +1,177 @@
+import io
+import json
+import logging
+import os
+import re
+import zipfile
+
+import httpx
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
+
+logging.basicConfig(level=logging.INFO)
+log = logging.getLogger("bruz-builder")
+TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
+GEMINI_KEY = os.getenv("GEMINI_KEY", "")
+MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+KINDS = {"support": "Yordamchi bot", "ai": "AI yordamchi bot", "custom": "Maxsus bot", "other": "Boshqa bot"}
+
+def menu():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("🤖 Bot yaratish", callback_data="create")],
+        [InlineKeyboardButton("🧩 Bot turlari", callback_data="types"), InlineKeyboardButton("📘 Qo‘llanma", callback_data="guide")],
+        [InlineKeyboardButton("ℹ️ Bot haqida", callback_data="about")],
+    ])
+
+def kinds_menu():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("🛟 Yordamchi bot", callback_data="kind:support")],
+        [InlineKeyboardButton("🧠 AI yordamchi bot", callback_data="kind:ai")],
+        [InlineKeyboardButton("⚙️ Maxsus bot", callback_data="kind:custom")],
+        [InlineKeyboardButton("✨ Boshqa g‘oya", callback_data="kind:other")],
+        [InlineKeyboardButton("⬅️ Menyu", callback_data="home")],
+    ])
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    context.user_data.clear()
+    await update.effective_message.reply_text(
+        "Salom! Men BRUZ Bot Builder. Sizning g‘oyangiz asosida Telegram bot kodini yaratib, ZIP fayl qilib yuboraman.\n\nKerakli bo‘limni tanlang:",
+        reply_markup=menu())
+
+async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.effective_message.reply_text("/start — menyu\n/create — bot yaratish\n/cancel — bekor qilish\n/help — yordam\n\nMaxfiy token yoki parolni chatga yubormang.")
+
+async def create(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    context.user_data.clear()
+    await update.effective_message.reply_text("Qanday turdagi bot yaratamiz?", reply_markup=kinds_menu())
+
+async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    context.user_data.clear()
+    await update.effective_message.reply_text("Jarayon bekor qilindi.", reply_markup=menu())
+
+async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    q = update.callback_query
+    await q.answer()
+    data = q.data or ""
+    if data in ("home", "cancel"):
+        context.user_data.clear()
+        await q.edit_message_text("Asosiy menyu:", reply_markup=menu())
+    elif data == "create":
+        context.user_data.clear()
+        await q.edit_message_text("Qanday turdagi bot yaratamiz?", reply_markup=kinds_menu())
+    elif data == "types":
+        await q.edit_message_text("🛟 Yordamchi bot — savollar va murojaatlar.\n\n🧠 AI yordamchi — AI bilan suhbat.\n\n⚙️ Maxsus bot — buyurtma, test, ro‘yxatdan o‘tish va boshqa vazifalar.\n\n✨ Boshqa — o‘z g‘oyangiz.", reply_markup=menu())
+    elif data == "guide":
+        await q.edit_message_text("1. Bot turini tanlang.\n2. Avval bot yaratganingizni belgilang.\n3. G‘oyangizni yozing.\n4. AI kod fayllarini tayyorlaydi.\n5. ZIP arxivni yuklab, hostingga joylaysiz.\n\nYangi bot tokenini faqat @BotFather beradi. Tokenni bu chatga yubormang.", reply_markup=menu())
+    elif data == "about":
+        await q.edit_message_text("BRUZ Bot Builder — Telegram botlar uchun kod loyihalarini o‘zbek tilida tayyorlaydigan AI yordamchi. Kod avtomatik ishga tushirilmaydi.", reply_markup=menu())
+    elif data.startswith("kind:"):
+        kind = data.split(":", 1)[1]
+        if kind not in KINDS:
+            return
+        context.user_data["kind"] = kind
+        await q.edit_message_text("Tanlandi: " + KINDS[kind] + ".\n\nOldin Telegram bot yaratganmisiz?", reply_markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton("Ha", callback_data="exp:yes"), InlineKeyboardButton("Yo‘q", callback_data="exp:no")],
+            [InlineKeyboardButton("⬅️ Orqaga", callback_data="create")]]))
+    elif data.startswith("exp:"):
+        context.user_data["experience"] = data.split(":", 1)[1]
+        context.user_data["waiting"] = True
+        await q.edit_message_text("Endi botingiz nima ish bajarishini batafsil yozing. Kerakli tugmalar va funksiyalarni ham kiriting. Maxfiy token yoki parol yubormang.")
+
+def parse_json(raw):
+    raw = raw.strip()
+    raw = re.sub(r"^\x60\x60\x60(?:json)?\s*", "", raw)
+    raw = re.sub(r"\s*\x60\x60\x60$", "", raw)
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        a, b = raw.find("{"), raw.rfind("}")
+        if a < 0 or b <= a:
+            raise ValueError("AI javob formati noto‘g‘ri")
+        return json.loads(raw[a:b + 1])
+
+async def make_project(kind, experience, description):
+    if not GEMINI_KEY:
+        raise RuntimeError("GEMINI_KEY sozlanmagan.")
+    prompt = f"""Python 3.11 va python-telegram-bot 21.x da ishlaydigan to‘liq Telegram bot loyihasini yarat.
+Bot turi: {KINDS.get(kind, 'Boshqa bot')}
+Avval bot yaratganmi: {experience}
+Talab: {description}
+Barcha bot matnlari o‘zbekcha bo‘lsin. Token va API kalitlarni kodga yozma, environment variable ishlat. Xavfli funksiyalar yaratma. 1-6 ta fayl yarat, asosiy fayl bot.py. Faqat .py, .md, .txt, .json, .html, .css, .js fayllar.
+Faqat JSON qaytar:
+{{"project_name":"nom","summary":"izoh","files":[{{"name":"bot.py","content":"to‘liq kod"}}],"run_steps":["qadam"]}}"""
+    url = "https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent"
+    async with httpx.AsyncClient(timeout=90) as client:
+        res = await client.post(url, params={"key": GEMINI_KEY}, json={
+            "contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {"temperature": 0.25, "responseMimeType": "application/json"}})
+        res.raise_for_status()
+        body = res.json()
+    candidates = body.get("candidates") or []
+    if not candidates:
+        raise RuntimeError("AI javob qaytarmadi.")
+    raw = "\n".join(p.get("text", "") for p in candidates[0].get("content", {}).get("parts", []))
+    data = parse_json(raw)
+    safe = []
+    for item in data.get("files", [])[:6]:
+        if not isinstance(item, dict):
+            continue
+        name, content = item.get("name", ""), item.get("content", "")
+        if isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", name) and isinstance(content, str) and content.strip() and name.endswith((".py", ".md", ".txt", ".json", ".html", ".css", ".js")):
+            safe.append((name, content))
+    if not safe:
+        raise ValueError("Loyiha fayllari topilmadi.")
+    data["files"] = safe
+    return data
+
+def zip_project(project):
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, content in project["files"]:
+            z.writestr(name, content)
+        z.writestr("README.md", "# " + str(project.get("project_name", "Bot")) + "\n\n" + str(project.get("summary", "")) + "\n\n" + "\n".join("- " + str(x) for x in project.get("run_steps", [])))
+    out.seek(0)
+    return out
+
+async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not context.user_data.get("waiting"):
+        await update.effective_message.reply_text("Bot yaratish uchun /create buyrug‘ini yuboring.", reply_markup=menu())
+        return
+    description = (update.effective_message.text or "").strip()
+    if len(description) < 12:
+        await update.effective_message.reply_text("Iltimos, vazifani batafsilroq yozing.")
+        return
+    if len(description) > 3000:
+        await update.effective_message.reply_text("Matn 3000 belgidan oshmasin.")
+        return
+    context.user_data["waiting"] = False
+    status = await update.effective_message.reply_text("⏳ Bot loyihasi tayyorlanmoqda...")
+    try:
+        project = await make_project(context.user_data.get("kind", "other"), context.user_data.get("experience", "no"), description)
+        filename = re.sub(r"[^A-Za-z0-9_-]+", "-", str(project.get("project_name", "telegram-bot"))).strip("-")[:40] or "telegram-bot"
+        await update.effective_message.reply_document(document=zip_project(project), filename=filename + ".zip", caption="✅ " + str(project.get("project_name", "Bot loyihasi")) + " tayyor! README.md faylidagi ko‘rsatmalarni bajaring. Tokenni chatga yubormang.")
+        await status.edit_text("Tayyor. Yana bot yaratish uchun /create yuboring.")
+    except httpx.HTTPStatusError as exc:
+        log.exception("Gemini HTTP xatosi")
+        await status.edit_text("AI xizmatida xatolik: HTTP " + str(exc.response.status_code) + ". API kaliti va modelni tekshiring.")
+    except Exception:
+        log.exception("Loyiha yaratilmadi")
+        await status.edit_text("Loyiha yaratishda xatolik. Sozlamalarni tekshirib, qayta urinib ko‘ring.")
+    finally:
+        context.user_data.clear()
+
+def main():
+    if not TOKEN:
+        raise RuntimeError("TELEGRAM_BOT_TOKEN kiritilmagan.")
+    app = Application.builder().token(TOKEN).build()
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("help", help_cmd))
+    app.add_handler(CommandHandler("create", create))
+    app.add_handler(CommandHandler("cancel", cancel))
+    app.add_handler(CallbackQueryHandler(buttons))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, text_message))
+    log.info("BRUZ Bot Builder ishga tushdi")
+    app.run_polling(allowed_updates=Update.ALL_TYPES)
+
+if __name__ == "__main__":
+    main()
