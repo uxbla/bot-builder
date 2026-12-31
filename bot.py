@@ -99,12 +99,16 @@ async def templates_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def set_commands(app):
-    from telegram import BotCommand, MenuButtonDefault
+    from telegram import BotCommand, MenuButtonWebApp
     await app.bot.set_my_commands([
         BotCommand("start", "XenoMaker ilovasini ochish")
     ])
-    # sendData faqat ReplyKeyboard Web App orqali ochilganda ishlaydi.
-    await app.bot.set_chat_menu_button(menu_button=MenuButtonDefault())
+    await app.bot.set_chat_menu_button(
+        menu_button=MenuButtonWebApp(
+            text="Ilovani ochish",
+            web_app=WebAppInfo(url="https://xenomaker-miniapp.onrender.com")
+        )
+    )
 
 
 async def create(update: Update, context: ContextTypes.DEFAULT_TYPE):
