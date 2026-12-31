@@ -55,12 +55,72 @@
     "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
   }[char]));
 
-  function send(action, extra) {
-    if (!tg || !tg.sendData) {
-      alert("Bu funksiya Telegram ichida ochilganda ishlaydi.");
-      return;
+  const API = "https://bot-builder-28lg.onrender.com/api";
+  async function api(path, options = {}) {
+    if (!tg || !tg.initData) throw new Error("Ilovani Telegram ichidan /start orqali oching.");
+    const response = await fetch(API + path, {
+      ...options,
+      headers: {
+        "Content-Type": "application/json",
+        "X-Telegram-Init-Data": tg.initData,
+        ...(options.headers || {})
+      }
+    });
+    if (!response.ok) {
+      let message = "Serverda xatolik yuz berdi.";
+      try { message = (await response.json()).message || await response.text(); } catch (_) {}
+      throw new Error(message);
     }
-    tg.sendData(JSON.stringify(Object.assign({action:action}, extra || {})));
+    return response;
+  }
+  async function createProject(description, templateIndex) {
+    const response = await api("/create", {
+      method: "POST",
+      body: JSON.stringify({description, ...(templateIndex === undefined ? {} : {templateIndex})})
+    });
+    return response.json();
+  }
+  function showResult(project, actionLabel = "Loyiha tayyor") {
+    view.innerHTML = pageHeader(actionLabel, "Loyiha hisobingizga saqlandi. ZIP faylni shu yerdan yuklab olishingiz mumkin.") +
+      '<div class="empty-card"><div class="empty-icon">✓</div><b>'+escapeHtml(project.name)+'</b><p>'+escapeHtml(project.summary || "Loyiha tayyor.")+'</p><button class="primary" data-download="'+project.index+'">ZIP faylni yuklab olish</button><button class="back" data-page="bots">Mening botlarimga o‘tish</button></div>';
+  }
+  async function loadBots() {
+    try {
+      const data = await (await api("/projects")).json();
+      if (!data.projects.length) {
+        view.innerHTML = pageHeader("Mening botlarim","Yaratilgan loyihalaringiz shu yerda saqlanadi.") +
+          '<div class="empty-card"><div class="empty-icon">▰</div><b>Hozircha loyihalar yo‘q</b><p>Birinchi botingizni yarating. U shu bo‘limda paydo bo‘ladi.</p><button class="primary" data-go="create">Bot yaratish</button></div>';
+        return;
+      }
+      view.innerHTML = pageHeader("Mening botlarim","Loyihalar shu hisobda saqlanadi.") +
+        '<div class="project-list">'+data.projects.map(p=>'<div class="list-card"><span class="list-icon">⌘</span><span><b>'+escapeHtml(p.name)+'</b><small>'+escapeHtml(p.summary)+'</small></span><button class="primary" data-download="'+p.index+'">ZIP</button></div>').join("")+'</div>';
+    } catch (error) {
+      view.innerHTML = pageHeader("Mening botlarim","") + '<div class="empty-card"><b>'+escapeHtml(error.message)+'</b></div>';
+    }
+  }
+  async function downloadProject(index) {
+    try {
+      const response = await api("/download/" + encodeURIComponent(index));
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "xenomaker-bot.zip";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (error) { alert(error.message); }
+  }
+  async function loadAIProjects() {
+    const select = document.getElementById("ai-project-index");
+    if (!select) return;
+    try {
+      const data = await (await api("/projects")).json();
+      select.innerHTML = data.projects.length
+        ? data.projects.map(p=>'<option value="'+p.index+'">'+escapeHtml(p.name)+'</option>').join("")
+        : '<option value="">Avval bot yarating</option>';
+    } catch (error) { select.innerHTML = '<option value="">'+escapeHtml(error.message)+'</option>'; }
   }
 
   function home() {
@@ -111,12 +171,13 @@
       ).join("") + '</div>';
   }
   function botsPage() {
-    view.innerHTML = pageHeader("Mening botlarim","Yaratilgan loyihalaringiz shu yerda boshqariladi.") +
-      '<div class="empty-card"><div class="empty-icon">▰</div><b>Loyihalaringiz Telegram botda saqlanadi</b><p>Ro‘yxatni ko‘rish va ZIP fayllarni olish uchun XenoMaker chatiga o‘ting.</p><button class="primary" data-action="bots">Botlarimni ochish</button></div>';
+    view.innerHTML = pageHeader("Mening botlarim","Yuklanmoqda...");
+    loadBots();
   }
   function aiPage() {
-    view.innerHTML = pageHeader("AI ustaxona","Loyihangizga yangi imkoniyat qo‘shing yoki mavjud kodni yaxshilang.") +
-      '<div class="form-card"><label for="ai-request">AI uchun topshiriq</label><textarea id="ai-request" rows="4" placeholder="Masalan: botga statistika va admin panel qo‘sh..."></textarea><button class="primary" data-action="ai">AI bilan davom etish →</button></div><div class="notice"><span class="notice-dot"></span><div><b>Avval loyiha yarating</b><p>AI mavjud bot loyihangizni takomillashtiradi.</p></div></div>';
+    view.innerHTML = pageHeader("AI ustaxona","Loyihani tanlang va o‘zgartirish talabini yozing.") +
+      '<div class="form-card"><label for="ai-project-index">Loyiha</label><select id="ai-project-index"></select><label for="ai-request" style="margin-top:14px">AI uchun topshiriq</label><textarea id="ai-request" rows="4" placeholder="Masalan: botga statistika va admin panel qo‘sh..."></textarea><button class="primary" data-action="ai">AI bilan yaxshilash →</button></div>';
+    loadAIProjects();
   }
   function guidePage() {
     view.innerHTML = pageHeader("Qanday ishlaydi?","XenoMaker bilan bot yaratish uch bosqichdan iborat.") +
@@ -127,6 +188,11 @@
   function createPage() {
     view.innerHTML = pageHeader("Yangi bot yaratish","Bot vazifasini qisqa va aniq yozing.") +
       '<div class="form-card"><label for="bot-idea">Bot g‘oyasi</label><textarea id="bot-idea" rows="5" placeholder="Masalan: foydalanuvchilar savollariga javob beradigan yordamchi bot..."></textarea><button class="primary" data-action="create">Loyihani yaratish →</button></div>';
+  }
+  function templateCreatePage(index) {
+    const item = templates[index];
+    view.innerHTML = pageHeader(item[0], item[1]) +
+      '<div class="form-card"><label for="template-extra">Qo‘shimcha talablar (ixtiyoriy)</label><textarea id="template-extra" rows="5" placeholder="Dizayn, admin panel yoki boshqa kerakli funksiyalar..."></textarea><button class="primary" data-template-create="'+index+'">Shu shablondan bot yaratish →</button></div>';
   }
   function extraPage(key) {
     const names = {automation:"Avtomatlashtirish",settings:"Sozlamalar",stats:"Statistika",premium:"Premium",share:"Ulashish",notifications:"Bildirishnomalar",logout:"Chiqish"};
@@ -149,7 +215,7 @@
     else if (page === "profile") profilePage();
   }
 
-  document.addEventListener("click", event => {
+  document.addEventListener("click", async event => {
     const target = event.target.closest("button");
     if (!target) return;
     if (target.dataset.page) { setPage(target.dataset.page); return; }
@@ -157,24 +223,44 @@
     if (target.dataset.go === "create") { createPage(); document.querySelectorAll(".tab").forEach(button => button.classList.remove("active")); return; }
     if (target.dataset.template !== undefined) {
       const index = Number(target.dataset.template);
-      send("template", {templateIndex:index, templateName:templates[index] ? templates[index][0] : ""});
+      if (templates[index]) templateCreatePage(index);
       return;
     }
     if (target.dataset.action === "create") {
       const field = document.getElementById("bot-idea");
       const description = field ? field.value.trim() : "";
       if (description.length < 12) { alert("Bot vazifasini kamida 12 belgida yozing."); return; }
-      send("create", {description:description});
+      const button = target;
+      button.disabled = true; button.textContent = "AI loyiha tayyorlayapti...";
+      try { const result = await createProject(description); showResult(result.project); }
+      catch (error) { alert(error.message); button.disabled = false; button.textContent = "Loyihani yaratish →"; }
       return;
     }
     if (target.dataset.action === "ai") {
       const field = document.getElementById("ai-request");
       const request = field ? field.value.trim() : "";
       if (request.length < 8) { alert("AI uchun topshiriqni yozing."); return; }
-      send("ai", {request:request});
+      const projectIndex = document.getElementById("ai-project-index").value;
+      const button = target;
+      button.disabled = true; button.textContent = "AI ishlayapti...";
+      try {
+        const response = await api("/ai", {method:"POST", body:JSON.stringify({request, projectIndex})});
+        const result = await response.json(); showResult(result.project, "Loyiha yangilandi");
+      } catch (error) { alert(error.message); button.disabled = false; button.textContent = "AI bilan yaxshilash →"; }
       return;
     }
-    if (target.dataset.action === "bots") send("bots");
+    if (target.dataset.templateCreate !== undefined) {
+      const index = Number(target.dataset.templateCreate);
+      const field = document.getElementById("template-extra");
+      const button = target;
+      button.disabled = true; button.textContent = "Shablon tayyorlanmoqda...";
+      try {
+        const result = await createProject(field ? field.value.trim() : "", index);
+        showResult(result.project);
+      } catch (error) { alert(error.message); button.disabled = false; button.textContent = "Shu shablondan bot yaratish →"; }
+      return;
+    }
+    if (target.dataset.download !== undefined) { await downloadProject(target.dataset.download); return; }
   });
 
   document.querySelectorAll(".tab-icon").forEach(node => { node.innerHTML = icon(node.dataset.icon); });
