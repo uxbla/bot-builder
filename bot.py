@@ -1,4 +1,11 @@
 import ast
+
+import asyncio
+import hashlib
+import hmac
+import time
+from urllib.parse import parse_qsl
+from aiohttp import web
 import io
 import json
 import logging
@@ -516,27 +523,196 @@ async def webapp_data(update: Update, context: ContextTypes.DEFAULT_TYPE):
     else:
         await message.reply_text("XenoMaker bosh menyusi:", reply_markup=menu())
 
+
+def validate_webapp_init_data(init_data: str):
+    if not init_data or len(init_data) > 8192:
+        raise web.HTTPUnauthorized(text="Telegram sessiyasi topilmadi.")
+    values = dict(parse_qsl(init_data, keep_blank_values=True))
+    received_hash = values.pop("hash", "")
+    if not received_hash:
+        raise web.HTTPUnauthorized(text="Telegram imzosi mavjud emas.")
+    check_string = "\n".join(f"{key}={value}" for key, value in sorted(values.items()))
+    secret = hmac.new(b"WebAppData", TOKEN.encode(), hashlib.sha256).digest()
+    expected = hmac.new(secret, check_string.encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, received_hash):
+        raise web.HTTPUnauthorized(text="Telegram sessiyasi tasdiqlanmadi.")
+    auth_date = int(values.get("auth_date", "0") or 0)
+    if auth_date <= 0 or time.time() - auth_date > 86400:
+        raise web.HTTPUnauthorized(text="Sessiya muddati tugagan. Ilovani qayta oching.")
+    try:
+        user = json.loads(values.get("user", "{}"))
+        user_id = str(int(user["id"]))
+    except (ValueError, TypeError, KeyError, json.JSONDecodeError):
+        raise web.HTTPUnauthorized(text="Telegram foydalanuvchisi aniqlanmadi.")
+    return user_id
+
+
+@web.middleware
+async def api_cors(request, handler):
+    if request.method == "OPTIONS":
+        response = web.Response(status=204)
+    else:
+        response = await handler(request)
+    response.headers["Access-Control-Allow-Origin"] = "https://xenomaker-miniapp.onrender.com"
+    response.headers["Vary"] = "Origin"
+    response.headers["Access-Control-Allow-Headers"] = "Content-Type, X-Telegram-Init-Data"
+    response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+    return response
+
+
+def api_user(request):
+    return validate_webapp_init_data(request.headers.get("X-Telegram-Init-Data", ""))
+
+
+async def api_projects(request):
+    user_id = api_user(request)
+    saved = request.app["telegram_app"].bot_data.get("saved_bots", {}).get(user_id, [])
+    return web.json_response({"projects": [
+        {"index": i, "name": item.get("name", "Bot loyihasi"),
+         "summary": item.get("summary", "")}
+        for i, item in enumerate(saved[-20:])
+    ]})
+
+
+async def api_create(request):
+    user_id = api_user(request)
+    try:
+        payload = await request.json()
+    except Exception:
+        raise web.HTTPBadRequest(text="So‘rov formati noto‘g‘ri.")
+    description = str(payload.get("description", "")).strip()
+    template_index = payload.get("templateIndex")
+    if template_index is not None:
+        try:
+            template_index = int(template_index)
+            template = list(TEMPLATES.values())[template_index]
+        except (ValueError, TypeError, IndexError):
+            raise web.HTTPBadRequest(text="Shablon topilmadi.")
+        description = template[1] + ("\n\nQo‘shimcha talablar: " + description if description else "")
+    if len(description) < 12 or len(description) > 3000:
+        raise web.HTTPBadRequest(text="Vazifa 12–3000 belgi oralig‘ida bo‘lishi kerak.")
+    try:
+        project = await make_project("other", "standart", description)
+        saved = request.app["telegram_app"].bot_data.setdefault("saved_bots", {}).setdefault(user_id, [])
+        saved.append({"name": str(project.get("project_name", "Bot loyihasi"))[:80],
+                      "summary": str(project.get("summary", ""))[:180],
+                      "files": project["files"]})
+        del saved[:-20]
+        return web.json_response({"ok": True, "project": {
+            "index": len(saved) - 1, "name": saved[-1]["name"],
+            "summary": saved[-1]["summary"],
+            "files": [name for name, _ in saved[-1]["files"]]
+        }})
+    except httpx.HTTPStatusError as exc:
+        log.exception("Mini App loyiha yaratish HTTP xatosi")
+        raise web.HTTPBadGateway(text="AI xizmatida HTTP " + str(exc.response.status_code) + " xatolik.")
+    except Exception:
+        log.exception("Mini App loyiha yaratilmadi")
+        raise web.HTTPBadGateway(text="Loyiha yaratilmadi. Server sozlamalarini tekshiring.")
+
+
+async def api_refine(request):
+    user_id = api_user(request)
+    try:
+        payload = await request.json()
+        index = int(payload.get("projectIndex", -1))
+    except (ValueError, TypeError, Exception):
+        raise web.HTTPBadRequest(text="So‘rov formati noto‘g‘ri.")
+    instruction = str(payload.get("request", "")).strip()
+    if len(instruction) < 8 or len(instruction) > 3000:
+        raise web.HTTPBadRequest(text="AI topshirig‘i 8–3000 belgi oralig‘ida bo‘lishi kerak.")
+    saved = request.app["telegram_app"].bot_data.get("saved_bots", {}).get(user_id, [])
+    if index < 0 or index >= len(saved) or not saved[index].get("files"):
+        raise web.HTTPNotFound(text="Loyiha topilmadi.")
+    try:
+        refined = await refine_project(saved[index], instruction, [])
+        saved[index] = {"name": str(refined.get("project_name", saved[index].get("name", "Bot")))[:80],
+                        "summary": str(refined.get("summary", ""))[:180],
+                        "files": refined["files"]}
+        return web.json_response({"ok": True, "project": {
+            "index": index, "name": saved[index]["name"],
+            "summary": saved[index]["summary"],
+            "files": [name for name, _ in saved[index]["files"]]
+        }})
+    except httpx.HTTPStatusError as exc:
+        log.exception("Mini App AI HTTP xatosi")
+        raise web.HTTPBadGateway(text="AI xizmatida HTTP " + str(exc.response.status_code) + " xatolik.")
+    except Exception:
+        log.exception("Mini App AI tahriri bajarilmadi")
+        raise web.HTTPBadGateway(text="AI loyiha tahririda xatolik.")
+
+
+async def api_download(request):
+    user_id = api_user(request)
+    try:
+        index = int(request.match_info["index"])
+    except ValueError:
+        raise web.HTTPBadRequest(text="Loyiha raqami noto‘g‘ri.")
+    saved = request.app["telegram_app"].bot_data.get("saved_bots", {}).get(user_id, [])
+    if index < 0 or index >= len(saved) or not saved[index].get("files"):
+        raise web.HTTPNotFound(text="Loyiha topilmadi.")
+    project = saved[index]
+    archive = zip_project({"project_name": project["name"], "summary": project["summary"], "files": project["files"]})
+    filename = re.sub(r"[^A-Za-z0-9_-]+", "-", project["name"]).strip("-")[:40] or "telegram-bot"
+    return web.Response(body=archive.getvalue(), content_type="application/zip",
+                         headers={"Content-Disposition": f'attachment; filename="{filename}.zip"'})
+
+
+async def telegram_webhook(request):
+    telegram_app = request.app["telegram_app"]
+    data = await request.json()
+    update = Update.de_json(data, telegram_app.bot)
+    await telegram_app.update_queue.put(update)
+    return web.Response(text="ok")
+
+
+async def health(request):
+    return web.json_response({"ok": True, "service": "xenomaker-api"})
+
+
+async def run_server(telegram_app):
+    hostname = os.getenv("RENDER_EXTERNAL_HOSTNAME", "").strip()
+    if not hostname:
+        raise RuntimeError("RENDER_EXTERNAL_HOSTNAME topilmadi.")
+    await telegram_app.initialize()
+    await set_commands(telegram_app)
+    await telegram_app.start()
+    await telegram_app.bot.set_webhook(
+        url=f"https://{hostname}/telegram",
+        allowed_updates=Update.ALL_TYPES
+    )
+    server = web.Application(middlewares=[api_cors], client_max_size=1024 * 1024)
+    server["telegram_app"] = telegram_app
+    server.router.add_get("/healthz", health)
+    server.router.add_post("/telegram", telegram_webhook)
+    server.router.add_get("/api/projects", api_projects)
+    server.router.add_post("/api/create", api_create)
+    server.router.add_post("/api/ai", api_refine)
+    server.router.add_get("/api/download/{index}", api_download)
+    runner = web.AppRunner(server)
+    await runner.setup()
+    site = web.TCPSite(runner, "0.0.0.0", int(os.getenv("PORT", "10000")))
+    await site.start()
+    log.info("XenoMaker API va Telegram webhook ishga tushdi")
+    try:
+        await asyncio.Event().wait()
+    finally:
+        await runner.cleanup()
+        await telegram_app.stop()
+        await telegram_app.shutdown()
+
+
 def main():
     if not TOKEN:
         raise RuntimeError("TELEGRAM_BOT_TOKEN kiritilmagan.")
     persistence = PicklePersistence(filepath="bot_builder_data.pkl")
-    app = Application.builder().token(TOKEN).persistence(persistence).post_init(set_commands).build()
-    app.add_handler(CommandHandler("start", start))
-    app.add_handler(MessageHandler(filters.StatusUpdate.WEB_APP_DATA, webapp_data))
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, text_message))
-    log.info("XenoMaker ishga tushdi")
-    hostname = os.getenv("RENDER_EXTERNAL_HOSTNAME", "").strip()
-    if hostname:
-        port = int(os.getenv("PORT", "10000"))
-        app.run_webhook(
-            listen="0.0.0.0",
-            port=port,
-            url_path="telegram",
-            webhook_url=f"https://{hostname}/telegram",
-            allowed_updates=Update.ALL_TYPES,
-        )
-    else:
-        app.run_polling(allowed_updates=Update.ALL_TYPES)
+    telegram_app = Application.builder().token(TOKEN).persistence(persistence).build()
+    telegram_app.add_handler(CommandHandler("start", start))
+    telegram_app.add_handler(MessageHandler(filters.StatusUpdate.WEB_APP_DATA, webapp_data))
+    telegram_app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, text_message))
+    log.info("XenoMaker ishga tushmoqda")
+    asyncio.run(run_server(telegram_app))
+
 
 if __name__ == "__main__":
     main()
