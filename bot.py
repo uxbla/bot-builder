@@ -33,31 +33,23 @@ TEMPLATES = {
 
 
 def menu():
-    return InlineKeyboardMarkup([
-        [InlineKeyboardButton("🚀 XenoMaker ilovasini ochish", web_app=WebAppInfo(url="https://xenomaker-miniapp.onrender.com"))],
-        [InlineKeyboardButton("🤖 Bot yaratish", callback_data="create")],
-        [InlineKeyboardButton("📂 Mening botlarim", callback_data="my_bots")],
-        [InlineKeyboardButton("✨ AI — loyihani rivojlantirish", callback_data="ai")],
-        [InlineKeyboardButton("🧱 Tayyor shablonlar (10 ta)", callback_data="templates")],
-        [InlineKeyboardButton("🧩 Bot turlari", callback_data="types"), InlineKeyboardButton("📘 Qo‘llanma", callback_data="guide")],
-        [InlineKeyboardButton("ℹ️ Bot haqida", callback_data="about")],
-    ])
+    return InlineKeyboardMarkup([[
+        InlineKeyboardButton(
+            "🚀 Ilovani ochish",
+            web_app=WebAppInfo(url="https://xenomaker-miniapp.onrender.com")
+        )
+    ]])
 
-def kinds_menu():
-    return InlineKeyboardMarkup([
-        [InlineKeyboardButton("🛟 Yordamchi bot", callback_data="kind:support")],
-        [InlineKeyboardButton("🧠 AI yordamchi bot", callback_data="kind:ai")],
-        [InlineKeyboardButton("⚙️ Maxsus bot", callback_data="kind:custom")],
-        [InlineKeyboardButton("✨ Boshqa g‘oya", callback_data="kind:other")],
-        [InlineKeyboardButton("💡 Mening g‘oyam yo‘q", callback_data="no_idea")],
-        [InlineKeyboardButton("⬅️ Menyu", callback_data="home")],
-    ])
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear()
     await update.effective_message.reply_text(
-        "Salom! Men XenoMaker. Sizning g‘oyangiz asosida Telegram bot kodini yaratib, ZIP fayl qilib yuboraman.\n\nKerakli bo‘limni tanlang:",
-        reply_markup=menu())
+        "XenoMaker — Telegram bot yaratish studiyasi.\n\n"
+        "Botlaringizni shu yerda, Mini App ichida yaratasiz. "
+        "Quyidagi tugmani bosing:",
+        reply_markup=menu()
+    )
+
 
 async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.effective_message.reply_text("/start — bosh menyu\n/refresh — menyuni yangilash\n/create — bot yaratish\n/bots — mening botlarim\n/ai — AI ustaxonasi\n/templates — tayyor shablonlar\n/cancel — bekor qilish\n/help — yordam\n\nMaxfiy token yoki parolni chatga yubormang.", reply_markup=ai_controls() if context.user_data.get("waiting_ai") else menu())
@@ -96,17 +88,16 @@ async def templates_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def set_commands(app):
-    from telegram import BotCommand
+    from telegram import BotCommand, MenuButtonWebApp
     await app.bot.set_my_commands([
-        BotCommand("start", "Bosh menyu"),
-        BotCommand("refresh", "Menyuni yangilash"),
-        BotCommand("create", "Yangi bot yaratish"),
-        BotCommand("bots", "Mening botlarim"),
-        BotCommand("ai", "AI loyiha ustaxonasi"),
-        BotCommand("templates", "Tayyor shablonlar"),
-        BotCommand("cancel", "Jarayonni bekor qilish"),
-        BotCommand("help", "Yordam"),
+        BotCommand("start", "XenoMaker ilovasini ochish")
     ])
+    await app.bot.set_chat_menu_button(
+        menu_button=MenuButtonWebApp(
+            text="XenoMaker",
+            web_app=WebAppInfo(url="https://xenomaker-miniapp.onrender.com")
+        )
+    )
 
 
 async def create(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -532,16 +523,7 @@ def main():
     persistence = PicklePersistence(filepath="bot_builder_data.pkl")
     app = Application.builder().token(TOKEN).persistence(persistence).post_init(set_commands).build()
     app.add_handler(CommandHandler("start", start))
-    app.add_handler(CommandHandler("refresh", refresh))
-    app.add_handler(CommandHandler("help", help_cmd))
-    app.add_handler(CommandHandler("create", create))
-    app.add_handler(CommandHandler("bots", bots_cmd))
-    app.add_handler(CommandHandler("ai", ai_cmd))
-    app.add_handler(CommandHandler("templates", templates_cmd))
-    app.add_handler(CommandHandler("cancel", cancel))
-    app.add_handler(CallbackQueryHandler(buttons))
     app.add_handler(MessageHandler(filters.StatusUpdate.WEB_APP_DATA, webapp_data))
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, text_message))
     log.info("XenoMaker ishga tushdi")
     hostname = os.getenv("RENDER_EXTERNAL_HOSTNAME", "").strip()
     if hostname:
