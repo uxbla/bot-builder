@@ -57,7 +57,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         reply_markup=menu())
 
 async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.effective_message.reply_text("/start — bosh menyu\\n/refresh — menyuni yangilash\\n/create — bot yaratish\\n/bots — mening botlarim\\n/ai — AI ustaxonasi\\n/templates — tayyor shablonlar\\n/cancel — bekor qilish\\n/help — yordam\\n\\nMaxfiy token yoki parolni chatga yubormang.", reply_markup=ai_controls() if context.user_data.get("waiting_ai") else menu())
+    await update.effective_message.reply_text("/start — bosh menyu\n/refresh — menyuni yangilash\n/create — bot yaratish\n/bots — mening botlarim\n/ai — AI ustaxonasi\n/templates — tayyor shablonlar\n/cancel — bekor qilish\n/help — yordam\n\nMaxfiy token yoki parolni chatga yubormang.", reply_markup=ai_controls() if context.user_data.get("waiting_ai") else menu())
 
 
 async def refresh(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -73,8 +73,8 @@ async def bots_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     lines = ["📂 Mening botlarim", ""]
     for i, item in enumerate(saved[-20:], 1):
-        lines.append("{}. {}\\n   {}".format(i, item.get("name", "Loyiha"), item.get("summary", "")))
-    await update.effective_message.reply_text("\\n".join(lines), reply_markup=menu())
+        lines.append("{}. {}\n   {}".format(i, item.get("name", "Loyiha"), item.get("summary", "")))
+    await update.effective_message.reply_text("\n".join(lines), reply_markup=menu())
 
 
 async def ai_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
