@@ -88,7 +88,7 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["experience"] = "no"
         context.user_data["template_description"] = base
         context.user_data["waiting"] = True
-        await q.edit_message_text(f"Tanlandi: {title}.\\n\\nQo‘shimcha talablaringizni yozing. Shablonni o‘zgartirmasdan yaratish uchun: ‘Shu holicha yarat’ deb yuboring.")
+        await q.edit_message_text(f"Tanlandi: {title}.\n\nQo‘shimcha talablaringizni yozing. Shablonni o‘zgartirmasdan yaratish uchun: ‘Shu holicha yarat’ deb yuboring.")
     elif data == "my_bots":
         saved = context.bot_data.get("saved_bots", {}).get(str(q.from_user.id), [])
         if not saved:
@@ -182,7 +182,7 @@ async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if description.lower() in ("shu holicha yarat", "shunday yarat", "yarat"):
             description = template_description
         else:
-            description = template_description + "\\n\\nQo‘shimcha talablar: " + description
+            description = template_description + "\n\nQo‘shimcha talablar: " + description
     if len(description) < 12:
         await update.effective_message.reply_text("Iltimos, vazifani batafsilroq yozing.")
         return
