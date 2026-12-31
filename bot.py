@@ -15,11 +15,25 @@ TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
 GEMINI_KEY = os.getenv("GEMINI_KEY", "")
 MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 KINDS = {"support": "Yordamchi bot", "ai": "AI yordamchi bot", "custom": "Maxsus bot", "other": "Boshqa bot"}
+TEMPLATES = {
+    "faq": ("Savol-javob bot", "Tez-tez so‘raladigan savollarga menyu orqali javob beradigan FAQ bot."),
+    "shop": ("Onlayn do‘kon bot", "Mahsulotlar katalogi, savat, buyurtma yuborish va admin xabarnomasi bo‘lgan do‘kon bot."),
+    "quiz": ("Test va viktorina bot", "Savollar, javob variantlari, ball hisoblash va yakuniy natija ko‘rsatadigan test bot."),
+    "register": ("Ro‘yxatdan o‘tish bot", "Foydalanuvchidan ism va aloqa ma’lumotlarini olib, admin uchun ariza shakllantiradigan bot."),
+    "feedback": ("Fikr-mulohaza bot", "Foydalanuvchi fikri, murojaati va bahosini qabul qilib, adminga yuboradigan bot."),
+    "channel": ("Kanal boshqaruv bot", "Kanal postlarini tayyorlash va admin tasdig‘idan keyin yuborishga yordam beradigan bot."),
+    "reminder": ("Eslatma bot", "Foydalanuvchi eslatma matni va vaqtini kiritib, belgilangan vaqtda xabar oladigan bot."),
+    "translate": ("Tarjimon bot", "Matnni tanlangan tillar orasida tarjima qilish uchun sodda interfeysli bot."),
+    "tasks": ("Vazifalar ro‘yxati bot", "Vazifa qo‘shish, bajarildi deb belgilash, ro‘yxatni ko‘rish va o‘chirish imkoniyatli bot."),
+    "ai_chat": ("AI suhbat bot", "Gemini API orqali foydalanuvchi bilan suhbatlashadigan, maxfiy kalitni environment variable orqali oladigan bot."),
+}
+
 
 def menu():
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("🤖 Bot yaratish", callback_data="create")],
         [InlineKeyboardButton("📂 Mening botlarim", callback_data="my_bots")],
+        [InlineKeyboardButton("🧱 Tayyor shablonlar (10 ta)", callback_data="templates")],
         [InlineKeyboardButton("🧩 Bot turlari", callback_data="types"), InlineKeyboardButton("📘 Qo‘llanma", callback_data="guide")],
         [InlineKeyboardButton("ℹ️ Bot haqida", callback_data="about")],
     ])
@@ -60,6 +74,21 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif data == "create":
         context.user_data.clear()
         await q.edit_message_text("Qanday turdagi bot yaratamiz?", reply_markup=kinds_menu())
+    elif data == "templates":
+        rows = [[InlineKeyboardButton(f"{i}. {item[0]}", callback_data=f"tpl:{key}")] for i, (key, item) in enumerate(TEMPLATES.items(), 1)]
+        rows.append([InlineKeyboardButton("⬅️ Menyu", callback_data="home")])
+        await q.edit_message_text("🧱 Tayyor bot shablonlari\n\nKerakli turini tanlang. Keyin uni o‘zingizga moslab yaratishingiz mumkin.", reply_markup=InlineKeyboardMarkup(rows))
+    elif data.startswith("tpl:"):
+        key = data.split(":", 1)[1]
+        if key not in TEMPLATES:
+            return
+        title, base = TEMPLATES[key]
+        context.user_data.clear()
+        context.user_data["kind"] = "custom"
+        context.user_data["experience"] = "no"
+        context.user_data["template_description"] = base
+        context.user_data["waiting"] = True
+        await q.edit_message_text(f"Tanlandi: {title}.\\n\\nQo‘shimcha talablaringizni yozing. Shablonni o‘zgartirmasdan yaratish uchun: ‘Shu holicha yarat’ deb yuboring.")
     elif data == "my_bots":
         saved = context.bot_data.get("saved_bots", {}).get(str(q.from_user.id), [])
         if not saved:
@@ -148,6 +177,12 @@ async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.effective_message.reply_text("Bot yaratish uchun /create buyrug‘ini yuboring.", reply_markup=menu())
         return
     description = (update.effective_message.text or "").strip()
+    template_description = context.user_data.get("template_description")
+    if template_description:
+        if description.lower() in ("shu holicha yarat", "shunday yarat", "yarat"):
+            description = template_description
+        else:
+            description = template_description + "\\n\\nQo‘shimcha talablar: " + description
     if len(description) < 12:
         await update.effective_message.reply_text("Iltimos, vazifani batafsilroq yozing.")
         return
