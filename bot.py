@@ -131,8 +131,23 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data.clear()
         context.user_data["ai_project_index"] = index
         context.user_data["waiting_ai"] = True
+        context.user_data["ai_history"] = []
         await q.edit_message_text(
             "Tanlandi: " + str(project.get("name", "Loyiha")) + "\n\nNimani yaxshilash kerakligini yozing. Masalan: dizaynni yangila, yangi bo‘lim qo‘sh, xatolarni tuzat yoki kodni optimallashtir. AI loyihani tahrir qilib, yangilangan ZIP yuboradi.")
+    elif data == "ai_cancel":
+        context.user_data.pop("waiting_ai", None)
+        context.user_data.pop("ai_project_index", None)
+        context.user_data.pop("ai_history", None)
+        await q.edit_message_text("AI tahrirlash sessiyasi bekor qilindi.", reply_markup=menu())
+    elif data == "ai_download":
+        index = context.user_data.get("ai_project_index", -1)
+        saved = context.bot_data.get("saved_bots", {}).get(str(q.from_user.id), [])
+        if isinstance(index, int) and 0 <= index < len(saved) and saved[index].get("files"):
+            project = saved[index]
+            filename = re.sub(r"[^A-Za-z0-9_-]+", "-", str(project.get("name", "telegram-bot"))).strip("-")[:40] or "telegram-bot"
+            await q.message.reply_document(document=zip_project({"project_name": project["name"], "summary": project["summary"], "files": project["files"]}), filename=filename + ".zip", caption="Yangilangan loyiha ZIP fayli.")
+        else:
+            await q.answer("Loyiha topilmadi. AI bo‘limini qayta oching.", show_alert=True)
     elif data == "my_bots":
         saved = context.bot_data.get("saved_bots", {}).get(str(q.from_user.id), [])
         if not saved:
@@ -223,7 +238,7 @@ Faqat quyidagi formatda JSON qaytar:
     data["files"] = safe
     return data
 
-async def refine_project(project, request):
+async def refine_project(project, request, history=None):
     if not GEMINI_KEY:
         raise RuntimeError("GEMINI_KEY sozlanmagan.")
     existing = [{"name": name, "content": content} for name, content in project.get("files", [])]
@@ -232,6 +247,7 @@ Quyidagi mavjud loyihani foydalanuvchi talabiga ko‘ra professional darajada ta
 Loyiha: {project.get('name', 'Telegram bot')}
 Hozirgi izoh: {project.get('summary', '')}
 Foydalanuvchi talabi: {request}
+Oldingi AI suhbat konteksti: {json.dumps(history or [], ensure_ascii=False)}
 Mavjud fayllar JSON: {json.dumps(existing, ensure_ascii=False)}
 
 QOIDALAR:
@@ -287,6 +303,12 @@ def zip_project(project):
     out.seek(0)
     return out
 
+def ai_controls():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("📦 ZIP faylni olish", callback_data="ai_download")],
+        [InlineKeyboardButton("❌ Bekor qilish", callback_data="ai_cancel"), InlineKeyboardButton("🏠 Menyu", callback_data="home")],
+    ])
+
 async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if context.user_data.get("waiting_ai"):
         request = (update.effective_message.text or "").strip()
@@ -302,21 +324,24 @@ async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             context.user_data.clear()
             await update.effective_message.reply_text("Loyiha topilmadi. /start orqali AI bo‘limini qayta oching.", reply_markup=menu())
             return
+        history = context.user_data.setdefault("ai_history", [])
         status = await update.effective_message.reply_text("✨ AI loyihani tahlil qilib, yaxshilayapti...")
         try:
-            project = await refine_project(saved[index], request)
+            project = await refine_project(saved[index], request, history[-10:])
             filename = re.sub(r"[^A-Za-z0-9_-]+", "-", str(project.get("project_name", saved[index].get("name", "telegram-bot")))).strip("-")[:40] or "telegram-bot"
             saved[index] = {"name": str(project.get("project_name", saved[index].get("name", "Bot loyihasi")))[:80], "summary": str(project.get("summary", ""))[:180], "files": project["files"]}
-            await update.effective_message.reply_document(document=zip_project(project), filename=filename + ".zip", caption="✅ Loyiha AI yordamida takomillashtirildi. Yangilangan ZIP tayyor.")
-            await status.edit_text("Tayyor. Shu loyihani yana yaxshilash uchun AI bo‘limiga qayting.")
+            history.append({"user": request, "assistant": str(project.get("summary", "Loyiha yangilandi"))[:500]})
+            del history[:-10]
+            await status.edit_text("✅ O‘zgarishlar saqlandi. AI bilan davom etishingiz mumkin.")
+            await update.effective_message.reply_document(document=zip_project(project), filename=filename + ".zip", caption="Yangilangan loyiha. Keyingi o‘zgarishni yozing yoki pastdagi tugmalardan foydalaning.", reply_markup=ai_controls())
         except httpx.HTTPStatusError as exc:
             log.exception("AI loyiha tahriri HTTP xatosi")
             await status.edit_text("AI xizmatida xatolik: HTTP " + str(exc.response.status_code) + ".")
+            await update.effective_message.reply_text("Talabni o‘zgartirib qayta urinib ko‘ring yoki sessiyani bekor qiling.", reply_markup=ai_controls())
         except Exception:
             log.exception("AI loyiha tahriri bajarilmadi")
             await status.edit_text("Loyihani yangilashda xatolik. Talabni aniqlashtirib, qayta urinib ko‘ring.")
-        finally:
-            context.user_data.clear()
+            await update.effective_message.reply_text("AI suhbat davom etmoqda. Yangi talab yuborishingiz mumkin.", reply_markup=ai_controls())
         return
     if not context.user_data.get("waiting"):
         await update.effective_message.reply_text("Bot yaratish uchun /create buyrug‘ini yuboring.", reply_markup=menu())
