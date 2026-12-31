@@ -171,7 +171,18 @@ def main():
     app.add_handler(CallbackQueryHandler(buttons))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, text_message))
     log.info("BRUZ Bot Builder ishga tushdi")
-    app.run_polling(allowed_updates=Update.ALL_TYPES)
+    hostname = os.getenv("RENDER_EXTERNAL_HOSTNAME", "").strip()
+    if hostname:
+        port = int(os.getenv("PORT", "10000"))
+        app.run_webhook(
+            listen="0.0.0.0",
+            port=port,
+            url_path="telegram",
+            webhook_url=f"https://{hostname}/telegram",
+            allowed_updates=Update.ALL_TYPES,
+        )
+    else:
+        app.run_polling(allowed_updates=Update.ALL_TYPES)
 
 if __name__ == "__main__":
     main()
