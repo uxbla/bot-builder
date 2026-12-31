@@ -7,7 +7,7 @@ import re
 import zipfile
 
 import httpx
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup, ReplyKeyboardRemove, Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup, ReplyKeyboardRemove, Update, WebAppInfo
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, PicklePersistence, filters
 
 logging.basicConfig(level=logging.INFO)
@@ -32,6 +32,7 @@ TEMPLATES = {
 
 def menu():
     return InlineKeyboardMarkup([
+        [InlineKeyboardButton("🚀 XenoMaker ilovasini ochish", web_app=WebAppInfo(url="https://xenomaker-miniapp.onrender.com"))],
         [InlineKeyboardButton("🤖 Bot yaratish", callback_data="create")],
         [InlineKeyboardButton("📂 Mening botlarim", callback_data="my_bots")],
         [InlineKeyboardButton("✨ AI — loyihani rivojlantirish", callback_data="ai")],
@@ -451,6 +452,68 @@ async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     finally:
         context.user_data.clear()
 
+
+async def webapp_data(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message = update.effective_message
+    try:
+        payload = json.loads(message.web_app_data.data or "{}")
+    except (json.JSONDecodeError, AttributeError, TypeError):
+        await message.reply_text("Ilova yuborgan ma’lumotni o‘qib bo‘lmadi. /start orqali qayta oching.", reply_markup=menu())
+        return
+
+    action = payload.get("action")
+    if action == "create":
+        description = str(payload.get("description", "")).strip()
+        if len(description) < 12 or len(description) > 3000:
+            await message.reply_text("Bot vazifasi 12–3000 belgi oralig‘ida bo‘lishi kerak.", reply_markup=menu())
+            return
+        context.user_data.clear()
+        context.user_data["kind"] = "other"
+        context.user_data["waiting"] = True
+        await message.reply_text("🤖 Yangi bot yaratish boshlandi. Ilovadagi g‘oyangiz qabul qilindi. Endi qo‘shimcha talablarni yuboring yoki shu g‘oya asosida yaratish uchun /create buyrug‘ini ishlating.", reply_markup=menu())
+        context.user_data["initial_description"] = description
+    elif action == "template":
+        try:
+            index = int(payload.get("templateIndex", -1))
+            key = list(TEMPLATES.keys())[index]
+        except (ValueError, IndexError, TypeError):
+            await message.reply_text("Shablon topilmadi. Ilovani qayta oching.", reply_markup=menu())
+            return
+        title, base = TEMPLATES[key]
+        context.user_data.clear()
+        context.user_data["kind"] = "custom"
+        context.user_data["template_description"] = base
+        context.user_data["waiting"] = True
+        await message.reply_text("🧱 Tanlandi: " + title + ". Qo‘shimcha talablaringizni yozing yoki shablonni shu holicha yaratish uchun: Shu holicha yarat", reply_markup=menu())
+    elif action == "bots":
+        await bots_cmd(update, context)
+    elif action == "ai":
+        request = str(payload.get("request", "")).strip()
+        saved = context.bot_data.get("saved_bots", {}).get(str(update.effective_user.id), [])
+        editable = [(i, item) for i, item in enumerate(saved) if item.get("files")]
+        if not editable:
+            await message.reply_text("Avval bot loyihasini yarating. Keyin AI ustaxonasida uni rivojlantirasiz.", reply_markup=menu())
+            return
+        if len(request) < 8 or len(request) > 3000:
+            await message.reply_text("AI topshirig‘i 8–3000 belgi oralig‘ida bo‘lishi kerak.", reply_markup=menu())
+            return
+        index, project = editable[-1]
+        status = await message.reply_text("✨ AI oxirgi loyihangizni tahlil qilib, yangilayapti...")
+        try:
+            refined = await refine_project(project, request, [])
+            saved[index] = {"name": str(refined.get("project_name", project.get("name", "Bot")))[:80], "summary": str(refined.get("summary", ""))[:180], "files": refined["files"]}
+            filename = re.sub(r"[^A-Za-z0-9_-]+", "-", saved[index]["name"]).strip("-")[:40] or "telegram-bot"
+            await status.edit_text("✅ Loyiha yangilandi.")
+            await message.reply_document(document=zip_project(refined), filename=filename + ".zip", caption="Yangilangan loyiha ZIP fayli.")
+        except httpx.HTTPStatusError as exc:
+            log.exception("Mini App AI HTTP xatosi")
+            await status.edit_text("AI xizmatida xatolik: HTTP " + str(exc.response.status_code) + ".")
+        except Exception:
+            log.exception("Mini App AI tahriri bajarilmadi")
+            await status.edit_text("AI loyiha tahririda xatolik. Keyinroq qayta urinib ko‘ring.")
+    else:
+        await message.reply_text("XenoMaker bosh menyusi:", reply_markup=menu())
+
 def main():
     if not TOKEN:
         raise RuntimeError("TELEGRAM_BOT_TOKEN kiritilmagan.")
@@ -465,6 +528,7 @@ def main():
     app.add_handler(CommandHandler("templates", templates_cmd))
     app.add_handler(CommandHandler("cancel", cancel))
     app.add_handler(CallbackQueryHandler(buttons))
+    app.add_handler(MessageHandler(filters.StatusUpdate.WEB_APP_DATA, webapp_data))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, text_message))
     log.info("XenoMaker ishga tushdi")
     hostname = os.getenv("RENDER_EXTERNAL_HOSTNAME", "").strip()
