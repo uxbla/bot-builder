@@ -1,4 +1,5 @@
 import ast
+import base64
 import io
 import json
 import logging
@@ -15,6 +16,9 @@ log = logging.getLogger("bruz-builder")
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
 GEMINI_KEY = os.getenv("GEMINI_KEY", "")
 MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "")
+RENDER_API_KEY = os.getenv("RENDER_API_KEY", "")
+RENDER_OWNER_ID = os.getenv("RENDER_OWNER_ID", "")
 KINDS = {"support": "Yordamchi bot", "ai": "AI yordamchi bot", "custom": "Maxsus bot", "other": "Boshqa bot"}
 TEMPLATES = {
     "faq": ("Savol-javob bot", "Tez-tez so‘raladigan savollarga menyu orqali javob beradigan FAQ bot."),
@@ -194,6 +198,150 @@ def zip_project(project):
     out.seek(0)
     return out
 
+
+async def validate_telegram_token(client, token):
+    response = await client.get(f"https://api.telegram.org/bot{token}/getMe", timeout=20)
+    response.raise_for_status()
+    payload = response.json()
+    if not payload.get("ok") or not payload.get("result", {}).get("is_bot"):
+        raise ValueError("Bu Telegram bot tokeni yaroqsiz.")
+    return payload["result"]
+
+
+async def github_request(client, method, url, token, **kwargs):
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    response = await client.request(method, url, headers=headers, timeout=40, **kwargs)
+    if response.is_error:
+        detail = response.text[:300]
+        raise RuntimeError(f"GitHub xatosi ({response.status_code}): {detail}")
+    return response.json() if response.content else {}
+
+
+async def publish_to_github(project, bot_username, user_id):
+    if not GITHUB_TOKEN:
+        raise RuntimeError("GITHUB_TOKEN sozlanmagan.")
+    base_name = re.sub(r"[^a-z0-9-]+", "-", str(project.get("project_name", "telegram-bot")).lower()).strip("-")[:30] or "telegram-bot"
+    repo_name = f"{base_name}-{str(user_id)[-5:]}-{bot_username[:8].lower()}"
+    async with httpx.AsyncClient() as client:
+        repo = await github_request(client, "POST", "https://api.github.com/user/repos", GITHUB_TOKEN, json={
+            "name": repo_name, "description": "BRUZ Bot Builder orqali yaratilgan Telegram bot",
+            "private": False, "auto_init": False
+        })
+        full_name = repo["full_name"]
+        for filename, content in project["files"]:
+            encoded = base64.b64encode(content.encode("utf-8")).decode("ascii")
+            await github_request(client, "PUT", f"https://api.github.com/repos/{full_name}/contents/{filename}", GITHUB_TOKEN, json={
+                "message": f"Add {filename}", "content": encoded
+            })
+    return repo
+
+
+async def create_render_service(repo_url, repo_name, telegram_token):
+    if not RENDER_API_KEY:
+        raise RuntimeError("RENDER_API_KEY sozlanmagan.")
+    headers = {"Authorization": f"Bearer {RENDER_API_KEY}", "Accept": "application/json"}
+    async with httpx.AsyncClient(timeout=45) as client:
+        owner_id = RENDER_OWNER_ID
+        if not owner_id:
+            owners_response = await client.get("https://api.render.com/v1/owners", headers=headers, params={"limit": 10})
+            owners_response.raise_for_status()
+            owners = owners_response.json()
+            if not owners:
+                raise RuntimeError("Render workspace topilmadi.")
+            first = owners[0].get("owner", owners[0])
+            owner_id = first.get("id")
+        if not owner_id:
+            raise RuntimeError("RENDER_OWNER_ID aniqlanmadi.")
+        payload = {
+            "type": "web_service",
+            "name": repo_name[:50],
+            "ownerId": owner_id,
+            "repo": repo_url,
+            "branch": "main",
+            "autoDeploy": "yes",
+            "autoDeployTrigger": "commit",
+            "envVars": [{"key": "TELEGRAM_BOT_TOKEN", "value": telegram_token}],
+            "serviceDetails": {
+                "runtime": "python",
+                "plan": "free",
+                "region": "oregon",
+                "envSpecificDetails": {
+                    "buildCommand": "pip install -r requirements.txt",
+                    "startCommand": "python bot.py"
+                }
+            }
+        }
+        response = await client.post("https://api.render.com/v1/services", headers=headers, json=payload)
+        if response.is_error:
+            raise RuntimeError(f"Render xatosi ({response.status_code}): {response.text[:300]}")
+        result = response.json()
+        service = result.get("service", result)
+        details = service.get("serviceDetails", {})
+        url = details.get("url") or service.get("url")
+        if not url and service.get("slug"):
+            url = f"https://{service['slug']}.onrender.com"
+        return {"service_id": service.get("id"), "url": url, "deploy": result.get("deploy", {})}
+
+
+async def deploy_project(update, context, token):
+    project = context.user_data.get("pending_project")
+    if not project:
+        await update.effective_message.reply_text("Avval bot loyihasini yarating: /create")
+        return
+    # Delete the message immediately. The token is used only in this function and is never persisted.
+    try:
+        await update.effective_message.delete()
+    except Exception:
+        log.warning("Token xabarini o‘chirish imkoni bo‘lmadi.")
+    status = await context.bot.send_message(update.effective_chat.id, "🔐 Token tekshirilmoqda...")
+    try:
+        async with httpx.AsyncClient(timeout=25) as client:
+            bot_info = await validate_telegram_token(client, token)
+        await status.edit_text("✅ Token tasdiqlandi. GitHub loyihasi yaratilmoqda...")
+        repo = await publish_to_github(project, bot_info.get("username", "bot"), update.effective_user.id)
+        await status.edit_text("✅ Kod GitHub’ga joylandi. Render xizmati ishga tushirilmoqda...")
+        service = await create_render_service(repo["html_url"], repo["name"], token)
+        saved = context.bot_data.setdefault("saved_bots", {}).setdefault(str(update.effective_user.id), [])
+        saved.append({
+            "name": str(project.get("project_name", "Bot"))[:80],
+            "summary": str(project.get("summary", ""))[:120],
+            "repo": repo["html_url"],
+            "url": service.get("url") or "Render deploy boshlandi"
+        })
+        del saved[:-20]
+        text = "🚀 GitHub loyihasi yaratildi: " + repo["html_url"]
+        if service.get("url"):
+            text += "\nRender: " + service["url"]
+        text += "\n\nRender deploy jarayoni boshlandi. Bir necha daqiqa kuting. Bot tokeni chat xabaridan o‘chirildi."
+        await status.edit_text(text, disable_web_page_preview=True)
+    except httpx.HTTPStatusError as exc:
+        log.exception("Token tekshirish yoki tashqi API xatosi")
+        await status.edit_text(f"Xizmat xatosi: HTTP {exc.response.status_code}. Token yoki integratsiya sozlamalarini tekshiring.")
+    except Exception as exc:
+        log.exception("Avtomatik joylash muvaffaqiyatsiz")
+        safe_error = str(exc).replace(token, "[TOKEN]").replace(GITHUB_TOKEN, "[GITHUB_KEY]").replace(RENDER_API_KEY, "[RENDER_KEY]")
+        await status.edit_text("Joylash amalga oshmadi: " + safe_error[:500])
+    finally:
+        context.user_data.pop("pending_project", None)
+        context.user_data.pop("waiting_token", None)
+
+
+async def token_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    token = (update.effective_message.text or "").strip()
+    if len(token) > 200 or not re.fullmatch(r"[0-9]{5,15}:[A-Za-z0-9_-]{20,}", token):
+        try:
+            await update.effective_message.delete()
+        except Exception:
+            pass
+        await update.effective_chat.send_message("Token formati noto‘g‘ri. @BotFather bergan tokenni qayta yuboring.")
+        return
+    await deploy_project(update, context, token)
+
+
 async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not context.user_data.get("waiting"):
         await update.effective_message.reply_text("Bot yaratish uchun /create buyrug‘ini yuboring.", reply_markup=menu())
@@ -219,8 +367,14 @@ async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         saved_bots = context.bot_data.setdefault("saved_bots", {}).setdefault(str(update.effective_user.id), [])
         saved_bots.append({"name": str(project.get("project_name", "Bot loyihasi"))[:80], "summary": str(project.get("summary", ""))[:180]})
         del saved_bots[:-20]
-        await update.effective_message.reply_document(document=zip_project(project), filename=filename + ".zip", caption="✅ " + str(project.get("project_name", "Bot loyihasi")) + " tayyor! README.md faylidagi ko‘rsatmalarni bajaring. Tokenni chatga yubormang.")
-        await status.edit_text("Tayyor. Yana bot yaratish uchun /create yuboring.")
+        context.user_data["pending_project"] = {
+            "project_name": str(project.get("project_name", "Bot loyihasi")),
+            "summary": str(project.get("summary", "")),
+            "files": project["files"]
+        }
+        context.user_data["waiting_token"] = True
+        await update.effective_message.reply_document(document=zip_project(project), filename=filename + ".zip", caption="✅ " + str(project.get("project_name", "Bot loyihasi")) + " kodi tayyor. Endi bot tokenini yuboring. Xabar darhol o‘chiriladi va token faqat deploy uchun ishlatiladi.")
+        await status.edit_text("Loyiha tayyor. Avtomatik joylash uchun bot tokenini yuboring. Bekor qilish: /cancel")
     except httpx.HTTPStatusError as exc:
         log.exception("Gemini HTTP xatosi")
         await status.edit_text("AI xizmatida xatolik: HTTP " + str(exc.response.status_code) + ". API kaliti va modelni tekshiring.")
