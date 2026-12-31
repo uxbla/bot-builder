@@ -601,6 +601,7 @@ async def api_create(request):
                       "summary": str(project.get("summary", ""))[:180],
                       "files": project["files"]})
         del saved[:-20]
+        request.app["telegram_app"].mark_data_for_update_persistence(bot_data=True)
         return web.json_response({"ok": True, "project": {
             "index": len(saved) - 1, "name": saved[-1]["name"],
             "summary": saved[-1]["summary"],
@@ -632,6 +633,7 @@ async def api_refine(request):
         saved[index] = {"name": str(refined.get("project_name", saved[index].get("name", "Bot")))[:80],
                         "summary": str(refined.get("summary", ""))[:180],
                         "files": refined["files"]}
+        request.app["telegram_app"].mark_data_for_update_persistence(bot_data=True)
         return web.json_response({"ok": True, "project": {
             "index": index, "name": saved[index]["name"],
             "summary": saved[index]["summary"],
