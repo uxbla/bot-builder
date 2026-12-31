@@ -584,6 +584,21 @@ def api_user(request):
     return validate_webapp_init_data(request.headers.get("X-Telegram-Init-Data", ""))
 
 
+async def api_me(request):
+    user_id = api_user(request)
+    values = dict(parse_qsl(request.headers.get("X-Telegram-Init-Data", ""), keep_blank_values=True))
+    try:
+        user = json.loads(values.get("user", "{}"))
+    except json.JSONDecodeError:
+        raise web.HTTPUnauthorized(text="Telegram akkauntini aniqlab bo‘lmadi.")
+    return web.json_response({
+        "id": user_id,
+        "first_name": str(user.get("first_name", ""))[:64],
+        "username": str(user.get("username", ""))[:64],
+        "photo_url": str(user.get("photo_url", ""))[:2048]
+    })
+
+
 async def api_projects(request):
     user_id = api_user(request)
     saved = request.app["telegram_app"].bot_data.get("saved_bots", {}).get(user_id, [])
@@ -717,6 +732,7 @@ async def run_server(telegram_app):
     server["telegram_app"] = telegram_app
     server.router.add_get("/healthz", health)
     server.router.add_post("/telegram", telegram_webhook)
+    server.router.add_get("/api/me", api_me)
     server.router.add_get("/api/projects", api_projects)
     server.router.add_post("/api/create", api_create)
     server.router.add_post("/api/ai", api_refine)
