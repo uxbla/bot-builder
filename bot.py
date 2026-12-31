@@ -552,7 +552,10 @@ async def api_cors(request, handler):
     if request.method == "OPTIONS":
         response = web.Response(status=204)
     else:
-        response = await handler(request)
+        try:
+            response = await handler(request)
+        except web.HTTPException as exc:
+            response = web.json_response({"message": exc.text or "So‘rov bajarilmadi."}, status=exc.status)
     response.headers["Access-Control-Allow-Origin"] = "https://xenomaker-miniapp.onrender.com"
     response.headers["Vary"] = "Origin"
     response.headers["Access-Control-Allow-Headers"] = "Content-Type, X-Telegram-Init-Data"
