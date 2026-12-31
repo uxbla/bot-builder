@@ -1,0 +1,14 @@
+services:
+  - type: worker
+    name: bruz-bot-builder
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: python bot.py
+    plan: free
+    envVars:
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: GEMINI_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
