@@ -7,7 +7,7 @@ import re
 import zipfile
 
 import httpx
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup, ReplyKeyboardRemove, Update
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, PicklePersistence, filters
 
 logging.basicConfig(level=logging.INFO)
@@ -134,6 +134,7 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["ai_history"] = []
         await q.edit_message_text(
             "Tanlandi: " + str(project.get("name", "Loyiha")) + "\n\nNimani yaxshilash kerakligini yozing. Masalan: dizaynni yangila, yangi bo‘lim qo‘sh, xatolarni tuzat yoki kodni optimallashtir. AI loyihani tahrir qilib, yangilangan ZIP yuboradi.")
+        await q.message.reply_text("AI suhbat boshlandi. Xabar yozishingiz mumkin.", reply_markup=ai_controls())
     elif data == "ai_cancel":
         context.user_data.pop("waiting_ai", None)
         context.user_data.pop("ai_project_index", None)
@@ -304,14 +305,37 @@ def zip_project(project):
     return out
 
 def ai_controls():
-    return InlineKeyboardMarkup([
-        [InlineKeyboardButton("📦 ZIP faylni olish", callback_data="ai_download")],
-        [InlineKeyboardButton("❌ Bekor qilish", callback_data="ai_cancel"), InlineKeyboardButton("🏠 Menyu", callback_data="home")],
-    ])
+    return ReplyKeyboardMarkup(
+        [[KeyboardButton("📦 ZIP faylni olish")],
+         [KeyboardButton("❌ Bekor qilish"), KeyboardButton("🏠 Menyu")]],
+        resize_keyboard=True,
+        is_persistent=True,
+        input_field_placeholder="AIga topshiriq yozing...",
+    )
 
 async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if context.user_data.get("waiting_ai"):
         request = (update.effective_message.text or "").strip()
+        if request == "❌ Bekor qilish":
+            context.user_data.clear()
+            await update.effective_message.reply_text("AI suhbat bekor qilindi.", reply_markup=ReplyKeyboardRemove())
+            await update.effective_message.reply_text("Asosiy menyu:", reply_markup=menu())
+            return
+        if request == "🏠 Menyu":
+            context.user_data.clear()
+            await update.effective_message.reply_text("Asosiy menyu:", reply_markup=ReplyKeyboardRemove())
+            await update.effective_message.reply_text("Kerakli bo‘limni tanlang:", reply_markup=menu())
+            return
+        if request == "📦 ZIP faylni olish":
+            index = context.user_data.get("ai_project_index", -1)
+            saved = context.bot_data.get("saved_bots", {}).get(str(update.effective_user.id), [])
+            if isinstance(index, int) and 0 <= index < len(saved) and saved[index].get("files"):
+                project = saved[index]
+                filename = re.sub(r"[^A-Za-z0-9_-]+", "-", str(project.get("name", "telegram-bot"))).strip("-")[:40] or "telegram-bot"
+                await update.effective_message.reply_document(document=zip_project({"project_name": project["name"], "summary": project["summary"], "files": project["files"]}), filename=filename + ".zip", caption="Yangilangan loyiha ZIP fayli.")
+            else:
+                await update.effective_message.reply_text("Loyiha topilmadi. AI bo‘limini qayta oching.")
+            return
         if len(request) < 8:
             await update.effective_message.reply_text("O‘zgartirish talabini biroz batafsilroq yozing.")
             return
@@ -334,7 +358,7 @@ async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             del history[:-10]
             await status.edit_text("✅ O‘zgarishlar saqlandi. AI bilan davom etishingiz mumkin.")
             await update.effective_message.reply_document(document=zip_project(project), filename=filename + ".zip", caption="Yangilangan loyiha.")
-            await update.effective_message.reply_text("AI suhbat davom etmoqda. Keyingi o‘zgarishni yozing yoki pastdagi tugmalardan foydalaning.", reply_markup=ai_controls())
+            await update.effective_message.reply_text("AI suhbat davom etmoqda. Keyingi o‘zgarishni yozing.", reply_markup=ai_controls())
         except httpx.HTTPStatusError as exc:
             log.exception("AI loyiha tahriri HTTP xatosi")
             await status.edit_text("AI xizmatida xatolik: HTTP " + str(exc.response.status_code) + ".")
