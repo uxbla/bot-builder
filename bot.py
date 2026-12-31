@@ -7,7 +7,7 @@ import zipfile
 
 import httpx
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
-from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
+from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, PicklePersistence, filters
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("bruz-builder")
@@ -19,6 +19,7 @@ KINDS = {"support": "Yordamchi bot", "ai": "AI yordamchi bot", "custom": "Maxsus
 def menu():
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("🤖 Bot yaratish", callback_data="create")],
+        [InlineKeyboardButton("📂 Mening botlarim", callback_data="my_bots")],
         [InlineKeyboardButton("🧩 Bot turlari", callback_data="types"), InlineKeyboardButton("📘 Qo‘llanma", callback_data="guide")],
         [InlineKeyboardButton("ℹ️ Bot haqida", callback_data="about")],
     ])
@@ -59,6 +60,15 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif data == "create":
         context.user_data.clear()
         await q.edit_message_text("Qanday turdagi bot yaratamiz?", reply_markup=kinds_menu())
+    elif data == "my_bots":
+        saved = context.bot_data.get("saved_bots", {}).get(str(q.from_user.id), [])
+        if not saved:
+            await q.edit_message_text("📂 Hozircha saqlangan botlaringiz yo‘q.\n\nBot yaratganingizdan keyin u shu yerda ko‘rinadi.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🤖 Bot yaratish", callback_data="create")], [InlineKeyboardButton("⬅️ Menyu", callback_data="home")]]))
+        else:
+            lines = ["📂 Mening botlarim", ""]
+            for i, item in enumerate(saved[-20:], 1):
+                lines.append(f"{i}. {item['name']}\n   {item['summary']}")
+            await q.edit_message_text("\n".join(lines), reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🤖 Yana bot yaratish", callback_data="create")], [InlineKeyboardButton("⬅️ Menyu", callback_data="home")]]))
     elif data == "types":
         await q.edit_message_text("🛟 Yordamchi bot — savollar va murojaatlar.\n\n🧠 AI yordamchi — AI bilan suhbat.\n\n⚙️ Maxsus bot — buyurtma, test, ro‘yxatdan o‘tish va boshqa vazifalar.\n\n✨ Boshqa — o‘z g‘oyangiz.", reply_markup=menu())
     elif data == "guide":
@@ -149,6 +159,9 @@ async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
         project = await make_project(context.user_data.get("kind", "other"), context.user_data.get("experience", "no"), description)
         filename = re.sub(r"[^A-Za-z0-9_-]+", "-", str(project.get("project_name", "telegram-bot"))).strip("-")[:40] or "telegram-bot"
+        saved_bots = context.bot_data.setdefault("saved_bots", {}).setdefault(str(update.effective_user.id), [])
+        saved_bots.append({"name": str(project.get("project_name", "Bot loyihasi"))[:80], "summary": str(project.get("summary", ""))[:180]})
+        del saved_bots[:-20]
         await update.effective_message.reply_document(document=zip_project(project), filename=filename + ".zip", caption="✅ " + str(project.get("project_name", "Bot loyihasi")) + " tayyor! README.md faylidagi ko‘rsatmalarni bajaring. Tokenni chatga yubormang.")
         await status.edit_text("Tayyor. Yana bot yaratish uchun /create yuboring.")
     except httpx.HTTPStatusError as exc:
@@ -163,7 +176,8 @@ async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 def main():
     if not TOKEN:
         raise RuntimeError("TELEGRAM_BOT_TOKEN kiritilmagan.")
-    app = Application.builder().token(TOKEN).build()
+    persistence = PicklePersistence(filepath="bot_builder_data.pkl")
+    app = Application.builder().token(TOKEN).persistence(persistence).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_cmd))
     app.add_handler(CommandHandler("create", create))
