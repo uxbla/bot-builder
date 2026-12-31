@@ -37,3 +37,26 @@ body{min-height:100dvh}button{font:inherit;color:inherit;border:0;cursor:pointer
 .template-open{width:100%;display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:9px;margin-top:3px;font-size:9px;font-weight:700}
 .template-open i{font-style:normal;font-size:14px}
 @media(min-width:560px){.template-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.template-art{height:130px}}
+
+/* Restrained color accents */
+:root{--blue:#3978e8;--violet:#8261d8;--green:#269b70;--orange:#d88935;--pink:#cc6488;--cyan:#3199b5}
+:root[data-theme=dark]{--blue:#83aaff;--violet:#b19af4;--green:#73d5ad;--orange:#f0b36d;--pink:#ed9bb8;--cyan:#82cfe2}
+.primary{background:var(--blue);color:#fff}
+.brand-mark{background:var(--blue);color:#fff}
+.theme-toggle{color:var(--blue)}
+.quick-grid .quick-card:nth-child(6n+1) .quick-icon{background:color-mix(in srgb,var(--blue) 14%,var(--surface));color:var(--blue)}
+.quick-grid .quick-card:nth-child(6n+2) .quick-icon{background:color-mix(in srgb,var(--violet) 14%,var(--surface));color:var(--violet)}
+.quick-grid .quick-card:nth-child(6n+3) .quick-icon{background:color-mix(in srgb,var(--green) 14%,var(--surface));color:var(--green)}
+.quick-grid .quick-card:nth-child(6n+4) .quick-icon{background:color-mix(in srgb,var(--orange) 14%,var(--surface));color:var(--orange)}
+.quick-grid .quick-card:nth-child(6n+5) .quick-icon{background:color-mix(in srgb,var(--pink) 14%,var(--surface));color:var(--pink)}
+.quick-grid .quick-card:nth-child(6n) .quick-icon{background:color-mix(in srgb,var(--cyan) 14%,var(--surface));color:var(--cyan)}
+.template-card:nth-child(6n+1) .template-art{background:color-mix(in srgb,var(--blue) 12%,var(--surface));color:var(--blue)}
+.template-card:nth-child(6n+2) .template-art{background:color-mix(in srgb,var(--green) 12%,var(--surface));color:var(--green)}
+.template-card:nth-child(6n+3) .template-art{background:color-mix(in srgb,var(--violet) 12%,var(--surface));color:var(--violet)}
+.template-card:nth-child(6n+4) .template-art{background:color-mix(in srgb,var(--orange) 12%,var(--surface));color:var(--orange)}
+.template-card:nth-child(6n+5) .template-art{background:color-mix(in srgb,var(--pink) 12%,var(--surface));color:var(--pink)}
+.template-card:nth-child(6n) .template-art{background:color-mix(in srgb,var(--cyan) 12%,var(--surface));color:var(--cyan)}
+.notice-dot{background:var(--green)}
+.tab.active{color:var(--blue)}
+.create-tab .tab-icon{background:var(--blue);color:#fff}
+.list-icon{color:var(--blue);background:color-mix(in srgb,var(--blue) 12%,var(--surface))}
