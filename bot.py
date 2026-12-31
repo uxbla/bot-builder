@@ -1,3 +1,4 @@
+import ast
 import io
 import json
 import logging
@@ -132,13 +133,27 @@ def parse_json(raw):
 async def make_project(kind, experience, description):
     if not GEMINI_KEY:
         raise RuntimeError("GEMINI_KEY sozlanmagan.")
-    prompt = f"""Python 3.11 va python-telegram-bot 21.x da ishlaydigan to‘liq Telegram bot loyihasini yarat.
+    prompt = f"""Sen tajribali Python Telegram bot dasturchisisan. Python 3.11 va python-telegram-bot 21.x bilan ISHLAYDIGAN, ishga tushirishga tayyor loyiha yarat.
 Bot turi: {KINDS.get(kind, 'Boshqa bot')}
-Avval bot yaratganmi: {experience}
-Talab: {description}
-Barcha bot matnlari o‘zbekcha bo‘lsin. Token va API kalitlarni kodga yozma, environment variable ishlat. Xavfli funksiyalar yaratma. 1-6 ta fayl yarat, asosiy fayl bot.py. Faqat .py, .md, .txt, .json, .html, .css, .js fayllar.
-Faqat JSON qaytar:
-{{"project_name":"nom","summary":"izoh","files":[{{"name":"bot.py","content":"to‘liq kod"}}],"run_steps":["qadam"]}}"""
+Foydalanuvchi tajribasi: {experience}
+Talablar: {description}
+
+MAJBURIY TALABLAR:
+- Barcha foydalanuvchi interfeysi matnlari o‘zbek tilida bo‘lsin.
+- bot.py to‘liq ishlaydigan kod bo‘lsin: /start, /help, menyu tugmalari, callback handlerlar va xatolarni boshqarish.
+- Har bir tugma haqiqiy funksiyani bajarsin. Tugma bosilganda ishlamaydigan yoki faqat bezak bo‘lgan funksiya bo‘lmasin.
+- Kerakli ma’lumotlar foydalanuvchilar kesimida saqlansin. Qayta ishga tushganda yo‘qolmasligi kerak bo‘lsa, SQLite ishlat.
+- Tashqi API kerak bo‘lsa, kalitni environment variable orqali ol. API kaliti bo‘lmasa, foydalanuvchiga aniq xabar ko‘rsat.
+- Token, parol yoki API kalitni kodga yozma. Hech qachon maxfiy ma’lumot so‘rab chatga yubortirma.
+- Kod ichida TODO, pass, placeholder yoki “keyin qo‘shiladi” bo‘lmasin.
+- Asosiy fayl bot.py bo‘lsin. requirements.txt ichida barcha zarur kutubxonalar va versiyalari bo‘lsin. .env.example va batafsil README.md ham yarat.
+- Botni Render yoki boshqa Python hostingda ishga tushirish bo‘yicha aniq buyruqlarni README.md ga yoz.
+- Kod Python 3.11 bilan mos bo‘lsin. Telegram API va kutubxona versiyalariga mos metodlardan foydalan.
+- Xavfli, noqonuniy yoki platforma qoidalarini buzuvchi funksiyalar yaratma.
+- 4-8 ta kerakli fayl yarat. Fayl nomlari oddiy bo‘lsin.
+
+Faqat quyidagi formatda JSON qaytar:
+{{"project_name":"nom","summary":"qisqa izoh","files":[{{"name":"bot.py","content":"to‘liq kod"}},{{"name":"requirements.txt","content":"kutubxonalar"}},{{"name":"README.md","content":"yo‘riqnoma"}},{{"name":".env.example","content":"namuna"}}],"run_steps":["qadam"]}}"""
     url = "https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent"
     async with httpx.AsyncClient(timeout=90) as client:
         res = await client.post(url, params={"key": GEMINI_KEY}, json={
@@ -152,14 +167,21 @@ Faqat JSON qaytar:
     raw = "\n".join(p.get("text", "") for p in candidates[0].get("content", {}).get("parts", []))
     data = parse_json(raw)
     safe = []
-    for item in data.get("files", [])[:6]:
+    for item in data.get("files", [])[:8]:
         if not isinstance(item, dict):
             continue
         name, content = item.get("name", ""), item.get("content", "")
         if isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", name) and isinstance(content, str) and content.strip() and name.endswith((".py", ".md", ".txt", ".json", ".html", ".css", ".js")):
             safe.append((name, content))
-    if not safe:
-        raise ValueError("Loyiha fayllari topilmadi.")
+    names = {name for name, _ in safe}
+    if "bot.py" not in names or "requirements.txt" not in names or "README.md" not in names:
+        raise ValueError("Loyihada bot.py, requirements.txt yoki README.md yetishmaydi.")
+    for name, content in safe:
+        if name.endswith(".py"):
+            try:
+                ast.parse(content, filename=name)
+            except SyntaxError as exc:
+                raise ValueError(f"{name} faylida Python sintaksis xatosi: {exc.msg}, qator {exc.lineno}.") from exc
     data["files"] = safe
     return data
 
