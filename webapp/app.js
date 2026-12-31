@@ -215,9 +215,43 @@
     else if (page === "profile") profilePage();
   }
 
+  function connectPage(account) {
+    const name = account && account.first_name ? escapeHtml(account.first_name) : "Telegram foydalanuvchisi";
+    const username = account && account.username ? "@"+escapeHtml(account.username) : "Telegram akkaunti";
+    view.innerHTML = '<section class="hero"><div class="eyebrow">XENOMAKER ACCOUNT</div><h1>Akkauntingizni<br><em>ulang.</em></h1><p>Loyihalaringizni saqlash va boshqarish uchun Telegram akkauntingizni tasdiqlang.</p></section>' +
+      '<div class="list-card"><span class="list-icon">◎</span><span><b>'+name+'</b><small>'+username+'</small></span><span class="notice-dot"></span></div>' +
+      '<div class="form-card"><b>Ruxsat berish</b><p>Telegram akkauntingiz XenoMaker hisobiga bog‘lanadi. Profilingiz va loyihalaringiz shu akkaunt bilan saqlanadi.</p><button class="primary wide" data-connect-account>Akkauntni ulash →</button></div>';
+    document.querySelectorAll(".tab").forEach(button => button.classList.remove("active"));
+  }
+  async function boot() {
+    if (!tg || !tg.initData) {
+      view.innerHTML = pageHeader("Telegram orqali kiring","XenoMaker akkauntni xavfsiz aniqlashi uchun ilovani Telegram ichidan oching.");
+      document.querySelectorAll(".tab").forEach(button => button.classList.remove("active"));
+      return;
+    }
+    try {
+      const account = await (await api("/me")).json();
+      const key = "xenomaker-account-" + account.id;
+      let connected = false;
+      try { connected = localStorage.getItem(key) === "connected"; } catch (_) {}
+      if (connected) home();
+      else connectPage(account);
+    } catch (error) {
+      view.innerHTML = pageHeader("Ulanishda xatolik",escapeHtml(error.message)) +
+        '<div class="empty-card"><button class="primary" data-retry-account>Qayta urinish</button></div>';
+    }
+  }
+
   document.addEventListener("click", async event => {
     const target = event.target.closest("button");
     if (!target) return;
+    if (target.hasAttribute("data-connect-account")) {
+      if (!tg || !tg.initData || !user || !user.id) { alert("Telegram akkaunti aniqlanmadi. Ilovani Telegram ichidan qayta oching."); return; }
+      try { localStorage.setItem("xenomaker-account-" + user.id, "connected"); } catch (_) {}
+      home();
+      return;
+    }
+    if (target.hasAttribute("data-retry-account")) { await boot(); return; }
     if (target.dataset.page) { setPage(target.dataset.page); return; }
     if (target.dataset.extra) { extraPage(target.dataset.extra); return; }
     if (target.dataset.go === "create") { createPage(); document.querySelectorAll(".tab").forEach(button => button.classList.remove("active")); return; }
@@ -265,5 +299,5 @@
 
   document.querySelectorAll(".tab-icon").forEach(node => { node.innerHTML = icon(node.dataset.icon); });
   avatar.addEventListener("click", profilePage);
-  home();
+  boot();
 })();
