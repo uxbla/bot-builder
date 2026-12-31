@@ -60,3 +60,6 @@ body{min-height:100dvh}button{font:inherit;color:inherit;border:0;cursor:pointer
 .tab.active{color:var(--blue)}
 .create-tab .tab-icon{background:var(--blue);color:#fff}
 .list-icon{color:var(--blue);background:color-mix(in srgb,var(--blue) 12%,var(--surface))}
+
+/* Connected services */
+.integration-list{display:grid;gap:10px;margin:14px 0}.integration-card{padding:15px;border:1px solid var(--line);border-radius:15px;background:var(--surface);display:grid;gap:6px}.integration-card b{font-size:13px}.integration-card small{font-size:11px;color:var(--muted)}.integration-card span{font-size:10px;color:var(--orange);font-weight:700}.integration-card span.configured{color:var(--green)}
