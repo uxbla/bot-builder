@@ -88,9 +88,27 @@
     return '<button class="back" data-page="home">← Bosh sahifa</button><h1 class="page-title">'+title+'</h1>' +
       (subtitle ? '<p class="page-sub">'+subtitle+'</p>' : '');
   }
+  const templateArts = [
+    '<path d="M8 10h32v22H20l-10 8v-8H8z"/><path d="M15 18h18M15 25h12"/>',
+    '<path d="M7 19 24 8l17 11v22H7z"/><path d="M17 41V27h14v14M17 22h14"/>',
+    '<rect x="10" y="6" width="28" height="36" rx="4"/><path d="m17 24 5 5 10-11M17 13h14"/>',
+    '<rect x="7" y="9" width="34" height="30" rx="5"/><circle cx="18" cy="21" r="5"/><path d="M11 33c2-6 12-6 14 0M29 19h7M29 26h7M29 33h5"/>',
+    '<path d="M24 40S7 30 7 18a9 9 0 0 1 17-4 9 9 0 0 1 17 4c0 12-17 22-17 22Z"/><path d="M15 24h18"/>',
+    '<path d="M7 19h8l17-8v26l-17-8H7z"/><path d="M15 29 19 41h8l-5-10M37 18l5-5M38 25h6M37 32l5 5"/>',
+    '<circle cx="24" cy="24" r="17"/><path d="M24 13v12l8 5M17 5h14"/>',
+    '<rect x="7" y="8" width="34" height="32" rx="5"/><path d="M15 17h8M15 25h18M15 33h12M31 14l4 4-4 4"/>',
+    '<rect x="9" y="7" width="30" height="34" rx="4"/><path d="m15 18 3 3 5-6M27 18h6m-18 10 3 3 5-6m3 3h6"/>',
+    '<circle cx="24" cy="24" r="5"/><circle cx="9" cy="10" r="3"/><circle cx="39" cy="10" r="3"/><circle cx="9" cy="38" r="3"/><circle cx="39" cy="38" r="3"/><path d="m12 12 8 8m16-8-8 8m-16 16 8-8m16 8-8-8M24 4v15m0 10v15"/>'
+  ];
+  function templateArt(index) {
+    return '<div class="template-art"><svg viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+templateArts[index]+'</svg></div>';
+  }
   function templatesPage() {
-    view.innerHTML = pageHeader("Tayyor shablonlar","Kerakli loyihani tanlang. XenoMaker uni sizning talabingizga moslaydi.") +
-      templates.map((item,index) => '<button class="list-card" data-template="'+index+'"><span class="list-icon">'+item[2]+'</span><span><b>'+item[0]+'</b><small>'+item[1]+'</small></span><span class="arrow">›</span></button>').join("");
+    view.innerHTML = pageHeader("Tayyor shablonlar","Kerakli loyihani tanlang. Har bir shablon o‘z funksiyasiga mos tasvir bilan.") +
+      '<div class="template-grid">' + templates.map((item,index) =>
+        '<button class="template-card" data-template="'+index+'">'+templateArt(index)+
+        '<span class="template-card-copy"><b>'+item[0]+'</b><small>'+item[1]+'</small><span class="template-open">Shablonni tanlash <i>→</i></span></span></button>'
+      ).join("") + '</div>';
   }
   function botsPage() {
     view.innerHTML = pageHeader("Mening botlarim","Yaratilgan loyihalaringiz shu yerda boshqariladi.") +
