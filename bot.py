@@ -147,7 +147,7 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
             filename = re.sub(r"[^A-Za-z0-9_-]+", "-", str(project.get("name", "telegram-bot"))).strip("-")[:40] or "telegram-bot"
             await q.message.reply_document(document=zip_project({"project_name": project["name"], "summary": project["summary"], "files": project["files"]}), filename=filename + ".zip", caption="Yangilangan loyiha ZIP fayli.")
         else:
-            await q.answer("Loyiha topilmadi. AI bo‘limini qayta oching.", show_alert=True)
+            await q.message.reply_text("Loyiha topilmadi. AI bo‘limini qayta oching.", reply_markup=menu())
     elif data == "my_bots":
         saved = context.bot_data.get("saved_bots", {}).get(str(q.from_user.id), [])
         if not saved:
@@ -333,7 +333,8 @@ async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             history.append({"user": request, "assistant": str(project.get("summary", "Loyiha yangilandi"))[:500]})
             del history[:-10]
             await status.edit_text("✅ O‘zgarishlar saqlandi. AI bilan davom etishingiz mumkin.")
-            await update.effective_message.reply_document(document=zip_project(project), filename=filename + ".zip", caption="Yangilangan loyiha. Keyingi o‘zgarishni yozing yoki pastdagi tugmalardan foydalaning.", reply_markup=ai_controls())
+            await update.effective_message.reply_document(document=zip_project(project), filename=filename + ".zip", caption="Yangilangan loyiha.")
+            await update.effective_message.reply_text("AI suhbat davom etmoqda. Keyingi o‘zgarishni yozing yoki pastdagi tugmalardan foydalaning.", reply_markup=ai_controls())
         except httpx.HTTPStatusError as exc:
             log.exception("AI loyiha tahriri HTTP xatosi")
             await status.edit_text("AI xizmatida xatolik: HTTP " + str(exc.response.status_code) + ".")
