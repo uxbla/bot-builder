@@ -33,12 +33,15 @@ TEMPLATES = {
 
 
 def menu():
-    return InlineKeyboardMarkup([[
-        InlineKeyboardButton(
-            "🚀 Ilovani ochish",
+    return ReplyKeyboardMarkup(
+        [[KeyboardButton(
+            "🚀 XenoMaker ilovasini ochish",
             web_app=WebAppInfo(url="https://xenomaker-miniapp.onrender.com")
-        )
-    ]])
+        )]],
+        resize_keyboard=True,
+        is_persistent=True,
+        input_field_placeholder="XenoMaker ilovasini oching"
+    )
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -88,16 +91,12 @@ async def templates_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def set_commands(app):
-    from telegram import BotCommand, MenuButtonWebApp
+    from telegram import BotCommand, MenuButtonDefault
     await app.bot.set_my_commands([
         BotCommand("start", "XenoMaker ilovasini ochish")
     ])
-    await app.bot.set_chat_menu_button(
-        menu_button=MenuButtonWebApp(
-            text="XenoMaker",
-            web_app=WebAppInfo(url="https://xenomaker-miniapp.onrender.com")
-        )
-    )
+    # sendData faqat ReplyKeyboard Web App orqali ochilganda ishlaydi.
+    await app.bot.set_chat_menu_button(menu_button=MenuButtonDefault())
 
 
 async def create(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -524,6 +523,7 @@ def main():
     app = Application.builder().token(TOKEN).persistence(persistence).post_init(set_commands).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(MessageHandler(filters.StatusUpdate.WEB_APP_DATA, webapp_data))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, text_message))
     log.info("XenoMaker ishga tushdi")
     hostname = os.getenv("RENDER_EXTERNAL_HOSTNAME", "").strip()
     if hostname:
