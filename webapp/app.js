@@ -194,8 +194,24 @@
     view.innerHTML = pageHeader(item[0], item[1]) +
       '<div class="form-card"><label for="template-extra">Qo‘shimcha talablar (ixtiyoriy)</label><textarea id="template-extra" rows="5" placeholder="Dizayn, admin panel yoki boshqa kerakli funksiyalar..."></textarea><button class="primary" data-template-create="'+index+'">Shu shablondan bot yaratish →</button></div>';
   }
-  function extraPage(key) {
-    const names = {automation:"Avtomatlashtirish",settings:"Sozlamalar",stats:"Statistika",premium:"Premium",share:"Ulashish",notifications:"Bildirishnomalar",logout:"Chiqish"};
+  async function extraPage(key) {
+    const names = {automation:"Avtomatlashtirish",settings:"Integratsiyalar",stats:"Statistika",premium:"Premium",share:"Ulashish",notifications:"Bildirishnomalar",logout:"Chiqish"};
+    if (key === "settings") {
+      view.innerHTML = pageHeader("Xizmatlarni ulash","Haqiqiy ulanish uchun xizmat hisoblari va server kalitlari kerak.") +
+        '<div class="integration-list"><div class="integration-card"><b>Google / Gmail</b><small>Google OAuth orqali hisobni tasdiqlash</small><span data-status="google">Holat tekshirilmoqda…</span></div><div class="integration-card"><b>GitHub</b><small>Repository yaratish va kod joylash</small><span data-status="github">Holat tekshirilmoqda…</span></div><div class="integration-card"><b>Render</b><small>Ilovani deploy qilish va boshqarish</small><span data-status="render">Holat tekshirilmoqda…</span></div><div class="integration-card"><b>cron-job.org</b><small>Rejali vazifalarni sozlash</small><span data-status="cron">Holat tekshirilmoqda…</span></div></div>' +
+        '<div class="notice"><span class="notice-dot"></span><div><b>Server sozlamalari</b><p>GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, RENDER_API_KEY, CRONJOB_API_KEY va OAUTH_STATE_SECRET kalitlari Render Environment Variables’da saqlanadi. Kalitlarni ilova ichida yoki Telegram chatida yubormang.</p></div></div>';
+      try {
+        const data = await (await api("/integrations")).json();
+        Object.entries(data.integrations || {}).forEach(([name, ready]) => {
+          const node = view.querySelector('[data-status="'+name+'"]');
+          if (node) node.textContent = ready ? "Server sozlamasi mavjud" : "Sozlanmagan";
+          if (node) node.classList.toggle("configured", !!ready);
+        });
+      } catch (error) {
+        view.querySelectorAll("[data-status]").forEach(node => node.textContent = "Holatni tekshirib bo‘lmadi");
+      }
+      return;
+    }
     view.innerHTML = pageHeader(names[key] || "Bo‘lim","") +
       '<div class="empty-card"><div class="empty-icon">○</div><b>Bu bo‘lim tayyorlanmoqda</b><p>Funksiya keyingi yangilanishda ishga tushadi.</p></div>';
   }
