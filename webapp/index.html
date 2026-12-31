@@ -12,7 +12,7 @@
   <div class="app-shell">
     <header class="topbar">
       <div class="brand"><div class="brand-mark">X</div><div><strong>XenoMaker</strong><span>Bot yaratish studiyasi</span></div></div>
-      <button class="avatar" id="profile-avatar" aria-label="Profil">X</button>
+      <div class="top-actions"><button class="theme-toggle" id="theme-toggle" aria-label="Tungi rejim">◐</button><button class="avatar" id="profile-avatar" aria-label="Profil">X</button></div>
     </header>
     <main id="view" class="view">
       <section class="hero">
@@ -33,10 +33,10 @@
     </main>
     <nav class="tabbar" aria-label="Asosiy navigatsiya">
       <button class="tab active" data-page="home"><span>⌂</span><small>Asosiy</small></button>
-      <button class="tab" data-page="ai"><span>✳</span><small>AI</small></button>
-      <button class="tab create-tab" data-go="create"><span>＋</span><small>Yaratish</small></button>
-      <button class="tab" data-page="templates"><span>▦</span><small>Shablonlar</small></button>
-      <button class="tab" data-page="bots"><span>⌘</span><small>Botlar</small></button>
+      <button class="tab" data-page="ai"><span class="tab-icon" data-icon="sparkle"></span><small>AI</small></button>
+      <button class="tab create-tab" data-go="create"><span class="tab-icon" data-icon="plus"></span><small>Yaratish</small></button>
+      <button class="tab" data-page="templates"><span class="tab-icon" data-icon="grid"></span><small>Shablonlar</small></button>
+      <button class="tab" data-page="bots"><span class="tab-icon" data-icon="folder"></span><small>Botlar</small></button>
     </nav>
   </div>
   <script src="app.js"></script>
