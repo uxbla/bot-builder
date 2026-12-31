@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+<symbol id="plus" viewBox="0 0 48 48"><path d="M24 7v34M7 24h34" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></symbol>
+<symbol id="sparkle" viewBox="0 0 48 48"><path d="M24 3c3.2 12.8 8.2 17.8 21 21-12.8 3.2-17.8 8.2-21 21C20.8 32.2 15.8 27.2 3 24 15.8 20.8 20.8 15.8 24 3Z" fill="currentColor"/></symbol>
+<symbol id="grid" viewBox="0 0 48 48"><rect x="5" y="5" width="16" height="16" rx="4" fill="currentColor"/><rect x="27" y="5" width="16" height="16" rx="4" fill="currentColor"/><rect x="5" y="27" width="16" height="16" rx="4" fill="currentColor"/><rect x="27" y="27" width="16" height="16" rx="4" fill="currentColor"/></symbol>
+<symbol id="folder" viewBox="0 0 48 48"><path d="M4 12a5 5 0 0 1 5-5h11l5 6h14a5 5 0 0 1 5 5v18a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5Z" fill="currentColor"/></symbol>
+<symbol id="bolt" viewBox="0 0 48 48"><path d="M27 3 7 27h14l-2 18 22-27H26Z" fill="currentColor" stroke="currentColor" stroke-linejoin="round"/></symbol>
+<symbol id="gear" viewBox="0 0 48 48"><path d="m20 3 8 0 2 5 5 2 5-2 5 7-3 4v6l3 4-5 7-5-2-5 2-2 5h-8l-2-5-5-2-5 2-5-7 3-4v-6l-3-4 5-7 5 2 5-2Z" fill="currentColor"/><circle cx="24" cy="24" r="7" fill="#fff"/></symbol>
+<symbol id="chart" viewBox="0 0 48 48"><rect x="5" y="26" width="9" height="17" rx="3" fill="currentColor"/><rect x="19" y="15" width="9" height="28" rx="3" fill="currentColor"/><rect x="33" y="5" width="9" height="38" rx="3" fill="currentColor"/></symbol>
+<symbol id="crown" viewBox="0 0 48 48"><path d="m5 13 10 8 9-14 9 14 10-8-4 24H9Z" fill="currentColor"/><path d="M10 42h28" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></symbol>
+<symbol id="help" viewBox="0 0 48 48"><circle cx="24" cy="24" r="21" fill="currentColor"/><path d="M18 18a6 6 0 1 1 10 4c-4 3-4 4-4 7" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/><circle cx="24" cy="35" r="2" fill="#fff"/></symbol>
+<symbol id="share" viewBox="0 0 48 48"><path d="m16 24 16-12M16 24l16 12" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><circle cx="12" cy="24" r="7" fill="currentColor"/><circle cx="36" cy="8" r="7" fill="currentColor"/><circle cx="36" cy="40" r="7" fill="currentColor"/></symbol>
+<symbol id="bell" viewBox="0 0 48 48"><path d="M8 34c4-5 4-9 4-16a12 12 0 0 1 24 0c0 7 0 11 4 16Z" fill="currentColor"/><path d="M19 40a5 5 0 0 0 10 0" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></symbol>
+<symbol id="logout" viewBox="0 0 48 48"><path d="M25 7H10a4 4 0 0 0-4 4v26a4 4 0 0 0 4 4h15" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><path d="M22 24h21m-9-9 9 9-9 9" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
