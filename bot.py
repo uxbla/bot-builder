@@ -599,6 +599,18 @@ async def api_me(request):
     })
 
 
+async def api_integrations(request):
+    api_user(request)
+    configured = {
+        "google": bool(os.getenv("GOOGLE_CLIENT_ID") and os.getenv("GOOGLE_CLIENT_SECRET")),
+        "github": bool(os.getenv("GITHUB_CLIENT_ID") and os.getenv("GITHUB_CLIENT_SECRET")),
+        "render": bool(os.getenv("RENDER_API_KEY")),
+        "cron": bool(os.getenv("CRONJOB_API_KEY")),
+        "security": bool(os.getenv("OAUTH_STATE_SECRET")),
+    }
+    return web.json_response({"integrations": configured})
+
+
 async def api_projects(request):
     user_id = api_user(request)
     saved = request.app["telegram_app"].bot_data.get("saved_bots", {}).get(user_id, [])
@@ -733,6 +745,7 @@ async def run_server(telegram_app):
     server.router.add_get("/healthz", health)
     server.router.add_post("/telegram", telegram_webhook)
     server.router.add_get("/api/me", api_me)
+    server.router.add_get("/api/integrations", api_integrations)
     server.router.add_get("/api/projects", api_projects)
     server.router.add_post("/api/create", api_create)
     server.router.add_post("/api/ai", api_refine)
