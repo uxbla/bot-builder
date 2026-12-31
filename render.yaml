@@ -6,7 +6,7 @@ services:
     startCommand: python bot.py
     plan: free
     envVars:
-      - key: 9180306211:AAHz-NkXQLynHPN6LAbIHTWRd0wwNYDCiC0
+      - key: TELEGRAM_BOT_TOKEN
         sync: false
       - key: GEMINI_KEY
         sync: false
