@@ -17,6 +17,7 @@ import base64
 import zipfile
 
 import httpx
+from cryptography.fernet import Fernet
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup, ReplyKeyboardRemove, Update, WebAppInfo
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, PicklePersistence, filters
 from telegram.request import HTTPXRequest
@@ -722,6 +723,67 @@ async def api_integrations(request):
     return web.json_response({"integrations": configured, "linked": {"google": bool(links.get("google")), "github": bool(links.get("github"))}, "accounts": {k: {x: v for x, v in item.items() if x != "provider"} for k, item in links.items()}})
 
 
+def bot_token_cipher():
+    secret = os.getenv("OAUTH_STATE_SECRET", "").encode("utf-8")
+    if len(secret) < 32:
+        raise RuntimeError("OAUTH_STATE_SECRET kamida 32 belgidan iborat bo‘lishi kerak.")
+    key = base64.urlsafe_b64encode(hashlib.sha256(b"xenomaker-bot-token:" + secret).digest())
+    return Fernet(key)
+
+
+async def api_bots_list(request):
+    user_id = api_user(request)
+    saved = request.app["telegram_app"].bot_data.get("connected_bots", {}).get(user_id, [])
+    return web.json_response({"bots": [{k: item.get(k, "") for k in ("id", "name", "username")} for item in saved]})
+
+
+async def api_bots_add(request):
+    user_id = api_user(request)
+    try:
+        payload = await request.json()
+    except Exception:
+        raise web.HTTPBadRequest(text="So‘rov formati noto‘g‘ri.")
+    token = str(payload.get("token", "")).strip()
+    if not token or len(token) > 200 or not re.fullmatch(r"[0-9]{5,20}:[A-Za-z0-9_-]{20,}", token):
+        raise web.HTTPBadRequest(text="Telegram Bot API token formati noto‘g‘ri.")
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            response = await client.get("https://api.telegram.org/bot" + token + "/getMe")
+            response.raise_for_status()
+            data = response.json()
+        if not data.get("ok") or not data.get("result", {}).get("is_bot"):
+            raise ValueError("Bu token botga tegishli emas.")
+        profile = data["result"]
+        encrypted = bot_token_cipher().encrypt(token.encode("utf-8")).decode("ascii")
+    except httpx.HTTPError:
+        raise web.HTTPBadGateway(text="Telegram tokenni tekshira olmadi. Qayta urinib ko‘ring.")
+    except (ValueError, KeyError, RuntimeError) as exc:
+        raise web.HTTPBadRequest(text=str(exc) or "Tokenni tekshirishda xatolik.")
+    bot_id = str(profile["id"])
+    store = request.app["telegram_app"].bot_data.setdefault("connected_bots", {}).setdefault(user_id, [])
+    existing = next((item for item in store if item.get("id") == bot_id), None)
+    record = {"id": bot_id, "name": str(profile.get("first_name", "Telegram bot"))[:64],
+              "username": str(profile.get("username", ""))[:64], "token_encrypted": encrypted}
+    if existing:
+        existing.update(record)
+    else:
+        store.append(record)
+    await request.app["telegram_app"].update_persistence()
+    return web.json_response({"ok": True, "bot": {"id": bot_id, "name": record["name"], "username": record["username"]}})
+
+
+async def api_bots_delete(request):
+    user_id = api_user(request)
+    bot_id = request.match_info["bot_id"]
+    store = request.app["telegram_app"].bot_data.setdefault("connected_bots", {}).setdefault(user_id, [])
+    before = len(store)
+    store[:] = [item for item in store if item.get("id") != bot_id]
+    if len(store) == before:
+        raise web.HTTPNotFound(text="Ulangan bot topilmadi.")
+    await request.app["telegram_app"].update_persistence()
+    return web.json_response({"ok": True})
+
+
 async def api_projects(request):
     user_id = api_user(request)
     saved = request.app["telegram_app"].bot_data.get("saved_bots", {}).get(user_id, [])
@@ -739,6 +801,11 @@ async def api_create(request):
     except Exception:
         raise web.HTTPBadRequest(text="So‘rov formati noto‘g‘ri.")
     description = str(payload.get("description", "")).strip()
+    bot_id = str(payload.get("botId", "")).strip()
+    connected = request.app["telegram_app"].bot_data.get("connected_bots", {}).get(user_id, [])
+    selected_bot = next((item for item in connected if item.get("id") == bot_id), None) if bot_id else None
+    if bot_id and not selected_bot:
+        raise web.HTTPBadRequest(text="Tanlangan bot akkauntingizga ulanmagan.")
     template_index = payload.get("templateIndex")
     if template_index is not None:
         try:
@@ -747,6 +814,10 @@ async def api_create(request):
         except (ValueError, TypeError, IndexError):
             raise web.HTTPBadRequest(text="Shablon topilmadi.")
         description = template[1] + ("\n\nQo‘shimcha talablar: " + description if description else "")
+    if selected_bot:
+        description += (f"\\n\\nUlangan Telegram bot: {selected_bot.get('name')} (@{selected_bot.get('username')}). " 
+                        "Loyihadagi bot tokenini faqat BOT_TOKEN environment variable orqali o‘qisin. " 
+                        "Tokenni kodga, ZIP faylga yoki README ichiga yozma. .env.example da BOT_TOKEN= kiritsin.")
     if len(description) < 12 or len(description) > 3000:
         raise web.HTTPBadRequest(text="Vazifa 12–3000 belgi oralig‘ida bo‘lishi kerak.")
     try:
@@ -754,6 +825,7 @@ async def api_create(request):
         saved = request.app["telegram_app"].bot_data.setdefault("saved_bots", {}).setdefault(user_id, [])
         saved.append({"name": str(project.get("project_name", "Bot loyihasi"))[:80],
                       "summary": str(project.get("summary", ""))[:180],
+                      "bot_id": bot_id or "", "bot_username": selected_bot.get("username", "") if selected_bot else "",
                       "files": project["files"]})
         del saved[:-20]
         await request.app["telegram_app"].update_persistence()
@@ -860,6 +932,9 @@ async def run_server(telegram_app):
     server.router.add_get("/api/oauth/{provider}/start", api_oauth_start)
     server.router.add_get("/auth/{provider}/callback", oauth_callback)
     server.router.add_get("/api/projects", api_projects)
+    server.router.add_get("/api/bots", api_bots_list)
+    server.router.add_post("/api/bots", api_bots_add)
+    server.router.add_delete("/api/bots/{bot_id}", api_bots_delete)
     server.router.add_post("/api/create", api_create)
     server.router.add_post("/api/ai", api_refine)
     server.router.add_get("/api/download/{index}", api_download)
