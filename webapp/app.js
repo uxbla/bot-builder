@@ -73,10 +73,32 @@
     }
     return response;
   }
-  async function createProject(description, templateIndex) {
+  async function loadBotChoices(selectId) {
+    const select = document.getElementById(selectId);
+    if (!select) return;
+    try {
+      const data = await (await api("/bots")).json();
+      select.innerHTML = '<option value="">Bot tanlanmagan</option>' + data.bots.map(b => '<option value="'+escapeHtml(b.id)+'">'+escapeHtml(b.name)+' (@'+escapeHtml(b.username)+')</option>').join("");
+    } catch (error) { select.innerHTML = '<option value="">Botlar yuklanmadi</option>'; }
+  }
+  async function saveConnectedBot(button) {
+    const field = document.getElementById("connect-bot-token");
+    const token = field ? field.value.trim() : "";
+    if (!token) { alert("BotFather bergan API tokenni kiriting."); return; }
+    button.disabled = true; button.textContent = "Token tekshirilmoqda…";
+    try {
+      const response = await api("/bots", {method:"POST", body:JSON.stringify({token})});
+      const result = await response.json();
+      if (field) field.value = "";
+      alert("Ulandi: "+result.bot.name+" (@"+result.bot.username+")");
+      await loadBotChoices("project-bot-id");
+    } catch (error) { alert(error.message); }
+    finally { button.disabled = false; button.textContent = "Botni xavfsiz ulash"; }
+  }
+  async function createProject(description, templateIndex, botId) {
     const response = await api("/create", {
       method: "POST",
-      body: JSON.stringify({description, ...(templateIndex === undefined ? {} : {templateIndex})})
+      body: JSON.stringify({description, ...(templateIndex === undefined ? {} : {templateIndex}), ...(botId ? {botId} : {})})
     });
     return response.json();
   }
@@ -186,13 +208,16 @@
       '<div class="list-card"><span class="list-icon">03</span><span><b>ZIP loyihani oling</b><small>AI kodni tayyorlaydi.</small></span></div>';
   }
   function createPage() {
-    view.innerHTML = pageHeader("Yangi bot yaratish","Bot vazifasini qisqa va aniq yozing.") +
-      '<div class="form-card"><label for="bot-idea">Bot g‘oyasi</label><textarea id="bot-idea" rows="5" placeholder="Masalan: foydalanuvchilar savollariga javob beradigan yordamchi bot..."></textarea><button class="primary" data-action="create">Loyihani yaratish →</button></div>';
+    view.innerHTML = pageHeader("Yangi bot yaratish","Bot vazifasini yozing va avval ulangan botingizni tanlang.") +
+      '<div class="form-card"><label for="project-bot-id">Ulangan Telegram bot</label><select id="project-bot-id"><option value="">Bot tanlanmagan</option></select><label for="bot-idea">Bot g‘oyasi</label><textarea id="bot-idea" rows="5" placeholder="Masalan: foydalanuvchilar savollariga javob beradigan yordamchi bot..."></textarea><button class="primary" data-action="create">Loyihani yaratish →</button></div>' +
+      '<div class="form-card"><b>Yangi Telegram botni ulash</b><p>BotFather’dan olingan token orqali botni tekshiramiz. Token chatga yuborilmaydi va shifrlangan holda saqlanadi.</p><label for="connect-bot-token">Bot API tokeni</label><input id="connect-bot-token" type="password" autocomplete="off" placeholder="123456:ABC..."><button class="primary" data-action="connect-bot">Botni xavfsiz ulash</button></div>';
+    loadBotChoices("project-bot-id");
   }
   function templateCreatePage(index) {
     const item = templates[index];
     view.innerHTML = pageHeader(item[0], item[1]) +
-      '<div class="form-card"><label for="template-extra">Qo‘shimcha talablar (ixtiyoriy)</label><textarea id="template-extra" rows="5" placeholder="Dizayn, admin panel yoki boshqa kerakli funksiyalar..."></textarea><button class="primary" data-template-create="'+index+'">Shu shablondan bot yaratish →</button></div>';
+      '<div class="form-card"><label for="project-bot-id">Ulangan Telegram bot</label><select id="project-bot-id"><option value="">Bot tanlanmagan</option></select><label for="template-extra">Qo‘shimcha talablar (ixtiyoriy)</label><textarea id="template-extra" rows="5" placeholder="Dizayn, admin panel yoki boshqa kerakli funksiyalar..."></textarea><button class="primary" data-template-create="'+index+'">Shu shablondan bot yaratish →</button></div>';
+    loadBotChoices("project-bot-id");
   }
   async function extraPage(key) {
     const names = {automation:"Avtomatlashtirish",settings:"Integratsiyalar",stats:"Statistika",premium:"Premium",share:"Ulashish",notifications:"Bildirishnomalar",logout:"Chiqish"};
@@ -293,13 +318,16 @@
       if (templates[index]) templateCreatePage(index);
       return;
     }
+    if (target.dataset.action === "connect-bot") { await saveConnectedBot(target); return; }
     if (target.dataset.action === "create") {
       const field = document.getElementById("bot-idea");
       const description = field ? field.value.trim() : "";
+      const botSelect = document.getElementById("project-bot-id");
+      const botId = botSelect ? botSelect.value : "";
       if (description.length < 12) { alert("Bot vazifasini kamida 12 belgida yozing."); return; }
       const button = target;
       button.disabled = true; button.textContent = "AI loyiha tayyorlayapti...";
-      try { const result = await createProject(description); showResult(result.project); }
+      try { const result = await createProject(description, undefined, botId); showResult(result.project); }
       catch (error) { alert(error.message); button.disabled = false; button.textContent = "Loyihani yaratish →"; }
       return;
     }
@@ -319,10 +347,12 @@
     if (target.dataset.templateCreate !== undefined) {
       const index = Number(target.dataset.templateCreate);
       const field = document.getElementById("template-extra");
+      const botSelect = document.getElementById("project-bot-id");
+      const botId = botSelect ? botSelect.value : "";
       const button = target;
       button.disabled = true; button.textContent = "Shablon tayyorlanmoqda...";
       try {
-        const result = await createProject(field ? field.value.trim() : "", index);
+        const result = await createProject(field ? field.value.trim() : "", index, botId);
         showResult(result.project);
       } catch (error) { alert(error.message); button.disabled = false; button.textContent = "Shu shablondan bot yaratish →"; }
       return;
