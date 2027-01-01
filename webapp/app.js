@@ -154,20 +154,21 @@
 
   function home() {
     const cards = [
-      ["plus","Bot yaratish","create"],["sparkle","AI ustaxona","ai"],
-      ["grid","Shablonlar","templates"],["folder","Mening botlarim","bots"],
-      ["gear","Xizmatlarni ulash","settings"],["help","Qo‘llanma","guide"]
+      ["plus","Bot yaratish","create"],["folder","Mening botlarim","bots"],
+      ["grid","Shablonlar","templates"],["sparkle","AI ustaxona","ai"],
+      ["gear","Integratsiyalar","settings"],["help","Qo‘llanma","guide"]
     ];
     view.innerHTML =
-      '<section class="hero"><div class="hero-copy"><span class="eyebrow">AI POWERED WORKSPACE</span><h1>G‘oyadan<br><em>tayyor botgacha.</em></h1><p>Telegram botingizni rejalang, yarating va boshqaring. Barchasi bitta joyda.</p><button class="primary wide" data-go="create">Yangi loyiha boshlash <span>↗</span></button></div><div class="hero-visual" aria-hidden="true"><div class="visual-ring ring-one"></div><div class="visual-ring ring-two"></div><div class="visual-core">X</div><i class="visual-node node-one"></i><i class="visual-node node-two"></i></div></section>' +
-      '<div class="section-head"><div><span class="eyebrow">WORKSPACE</span><h2>Asosiy bo‘limlar</h2></div><span class="section-count">06</span></div>' +
+      '<section class="hero"><div class="hero-copy"><span class="eyebrow"><i></i> YOUR BOT WORKSPACE</span><h1>Fikringizni<br><em>ishga tushiring.</em></h1><p>Telegram bot yaratish, sozlash va boshqarish uchun yagona ish maydoni.</p><button class="primary hero-button" data-go="create">Bot yaratishni boshlash <span>↗</span></button></div><div class="hero-art" aria-hidden="true"><div class="art-orbit orbit-a"></div><div class="art-orbit orbit-b"></div><div class="art-tile">X</div><span class="art-dot dot-a"></span><span class="art-dot dot-b"></span><span class="art-line"></span></div><div class="hero-foot"><span>01</span><span>CREATE · CONNECT · LAUNCH</span></div></section>' +
+      '<section class="dashboard-section"><div class="section-heading"><div><span class="eyebrow">WORKSPACE</span><h2>Ish maydoni</h2></div><span class="section-note">HAMMASI BIR JOYDA</span></div>' +
       '<div class="quick-grid function-grid">' + cards.map(([name,label,page]) => {
         const attr = page === "create" ? 'data-go="create"' :
           ["ai","templates","bots","guide"].includes(page) ? 'data-page="'+page+'"' :
           'data-extra="'+page+'"';
         return '<button class="quick-card" '+attr+'>'+icon(name)+'<b>'+label+'</b><small>Bo‘limni ochish</small><span class="card-arrow">↗</span></button>';
-      }).join("") + '</div>' +
-      '<section class="security-strip"><span class="security-mark">✓</span><div><b>Maxfiylik himoyalangan</b><p>Tokenlar shifrlangan holda saqlanadi. Ularni chatga yubormang.</p></div></section>';
+      }).join("") + '</div></section>' +
+      '<section class="security-strip"><span class="security-mark">✓</span><div><b>Hisobingiz himoyalangan</b><p>Bot tokenlarini faqat xavfsiz ulash oynasiga kiriting.</p></div><span class="security-arrow">↗</span></section>' +
+      '<footer class="app-footer"><span>XENOMAKER STUDIO</span><span>BUILD SOMETHING USEFUL.</span></footer>';
   }
 
   function pageHeader(title, subtitle) {
