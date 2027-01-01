@@ -11,6 +11,7 @@ from aiohttp import web
 from cryptography.fernet import Fernet, InvalidToken
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import CommandStart, Command
+from aiogram.exceptions import TelegramUnauthorizedError
 from aiogram.types import (
     Message, CallbackQuery, ReplyKeyboardMarkup, KeyboardButton,
     KeyboardButtonRequestManagedBot, InlineKeyboardMarkup, InlineKeyboardButton
@@ -135,6 +136,11 @@ async def start_child(bot_id: int, token: str):
     if bot_id in child_tasks and not child_tasks[bot_id].done():
         return
     child = Bot(token=token)
+    try:
+        await child.get_me()  # Validate token before starting a long-polling task.
+    except TelegramUnauthorizedError:
+        await child.session.close()
+        raise
     dp = Dispatcher()
 
     async def child_start(message: Message):
@@ -191,11 +197,16 @@ async def start_child(bot_id: int, token: str):
 async def load_children():
     cur = await db.execute("SELECT bot_id,token_enc,active FROM bots")
     for bot_id, encrypted, active in await cur.fetchall():
-        if active:
-            try:
-                await start_child(bot_id, decrypt_token(encrypted))
-            except (InvalidToken, Exception):
-                log.exception("Botni ishga tushirib bo‘lmadi: %s", bot_id)
+        if not active:
+            continue
+        try:
+            await start_child(bot_id, decrypt_token(encrypted))
+        except TelegramUnauthorizedError:
+            log.error("Bot tokeni yaroqsiz, bot vaqtincha to‘xtatildi: %s", bot_id)
+            await db.execute("UPDATE bots SET active=0 WHERE bot_id=?", (bot_id,))
+            await db.commit()
+        except Exception:
+            log.exception("Botni ishga tushirib bo‘lmadi: %s", bot_id)
 
 async def stop_child(bot_id: int):
     task = child_tasks.pop(bot_id, None)
@@ -330,13 +341,19 @@ async def on_text(message: Message):
             try:
                 test = Bot(token)
                 info = await test.get_me()
-                await save_bot(message.from_user.id, info.id, info.username or "", info.first_name, kind or "shop", token)
                 await test.session.close()
+                await save_bot(message.from_user.id, info.id, info.username or "", info.first_name, kind or "shop", token)
+                try:
+                    await start_child(info.id, token)
+                except Exception:
+                    await db.execute("DELETE FROM bots WHERE bot_id=? AND owner_id=?", (info.id, message.from_user.id))
+                    await db.commit()
+                    raise
                 user_state.pop(message.from_user.id, None)
-                await start_child(info.id, token)
                 await message.answer(f"✅ @{info.username} botingiz ulandi va ishga tushdi.", reply_markup=main_menu())
             except Exception:
-                await message.answer("Token tekshirilmadi. BotFather bergan tokenni tekshiring.")
+                log.exception("Token orqali bot ulashda xatolik")
+                await message.answer("Token tekshirilmadi yoki bot ishga tushmadi. Tokenni BotFather orqali tekshiring.")
         elif action == "greeting":
             cur = await db.execute("UPDATE bots SET greeting=? WHERE bot_id=? AND owner_id=?", (text[:1000], int(kind), message.from_user.id))
             await db.commit()
@@ -730,7 +747,12 @@ async def managed_bot_created(message: Message):
     try:
         token = await manager.get_managed_bot_token(user_id=info.id)
         await save_bot(owner_id, info.id, info.username or "", info.first_name, kind, token)
-        await start_child(info.id, token)
+        try:
+            await start_child(info.id, token)
+        except Exception:
+            await db.execute("DELETE FROM bots WHERE bot_id=? AND owner_id=?", (info.id, owner_id))
+            await db.commit()
+            raise
         user_state.pop(owner_id, None)
         await message.answer(
             f"✅ Bot muvaffaqiyatli yaratildi!\n\nNomi: {info.first_name}\nUsername: @{info.username}\n\n"
