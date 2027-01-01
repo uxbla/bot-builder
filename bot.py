@@ -77,6 +77,65 @@ TEXT = {
 }
 
 
+
+EXTRA_TEXT = {
+    "uz": {
+        "help_text": "/start — bosh menyu\n/create — bot yaratish\n/bots — mening botlarim\n/templates — shablonlar\n/ai — AI ustaxona\n/language — tilni o‘zgartirish\n/cancel — bekor qilish\n/help — yordam\n\nMaxfiy token yoki parolni chatga yubormang.",
+        "refresh_done": "Menyu yangilandi.", "cancel_done": "Jarayon bekor qilindi.",
+        "bots_title": "Mening botlarim", "ai_choose": "Qaysi loyihani AI bilan rivojlantiramiz?",
+        "ai_empty": "Avval bot loyihasini yarating. Keyin AI ustaxonasida uni takomillashtirasiz.",
+        "template_choose": "Tayyor shablonlardan birini tanlang:",
+        "selected_template": "Tanlandi: {title}.\n\nQo‘shimcha talablaringizni yozing. O‘zgartirmasdan yaratish uchun: Shu holicha yarat.",
+        "ai_empty_title": "AI loyiha ustaxonasi\n\nAvval bot yarating. Keyin loyihani shu yerda AI bilan rivojlantirasiz.",
+        "ai_prompt": "Tanlandi: {name}.\n\nNimani yaxshilash kerakligini yozing. Masalan: yangi bo‘lim qo‘shish yoki xatolarni tuzatish.",
+        "guide_text": "1. Bot turini tanlang.\n2. Vazifasini yozing.\n3. AI loyiha fayllarini tayyorlaydi.\n4. ZIP faylni yuklab, README.md ko‘rsatmalariga amal qiling.\n\nTokenni chatga yubormang.",
+        "main_menu": "Asosiy menyu:", "ai_started": "AI suhbat boshlandi. Xabar yozishingiz mumkin.",
+        "generating": "Bot loyihasi tayyorlanmoqda...", "ready": "Tayyor. Yana bot yaratish uchun /create yuboring.",
+        "not_found": "Loyiha topilmadi. Qayta urinib ko‘ring.", "ai_working": "AI loyihani tahlil qilib, yaxshilayapti...",
+        "language_prompt": "Tilni tanlang:"
+    },
+    "ru": {
+        "help_text": "/start — главное меню\n/create — создать бота\n/bots — мои боты\n/templates — шаблоны\n/ai — ИИ-мастерская\n/language — сменить язык\n/cancel — отмена\n/help — помощь\n\nНе отправляйте секретные токены и пароли в чат.",
+        "refresh_done": "Меню обновлено.", "cancel_done": "Действие отменено.",
+        "bots_title": "Мои боты", "ai_choose": "Какой проект улучшим с помощью ИИ?",
+        "ai_empty": "Сначала создайте проект бота. Затем вы сможете улучшить его в ИИ-мастерской.",
+        "template_choose": "Выберите готовый шаблон:",
+        "selected_template": "Выбрано: {title}.\n\nОпишите дополнительные требования. Чтобы создать без изменений, отправьте: Создать как есть.",
+        "ai_empty_title": "ИИ-мастерская проектов\n\nСначала создайте бота. Затем сможете улучшать проект здесь с помощью ИИ.",
+        "ai_prompt": "Выбрано: {name}.\n\nНапишите, что нужно улучшить. Например: добавить раздел или исправить ошибки.",
+        "guide_text": "1. Выберите тип бота.\n2. Опишите его задачи.\n3. ИИ подготовит файлы проекта.\n4. Скачайте ZIP и следуйте README.md.\n\nНе отправляйте токен в чат.",
+        "main_menu": "Главное меню:", "ai_started": "ИИ-чат начат. Напишите сообщение.",
+        "generating": "Готовим проект бота...", "ready": "Готово. Отправьте /create, чтобы создать ещё одного бота.",
+        "not_found": "Проект не найден. Попробуйте ещё раз.", "ai_working": "ИИ анализирует и улучшает проект...",
+        "language_prompt": "Выберите язык:"
+    },
+    "en": {
+        "help_text": "/start — main menu\n/create — create a bot\n/bots — my bots\n/templates — templates\n/ai — AI workshop\n/language — change language\n/cancel — cancel\n/help — help\n\nNever send secret tokens or passwords in chat.",
+        "refresh_done": "Menu refreshed.", "cancel_done": "The process was cancelled.",
+        "bots_title": "My bots", "ai_choose": "Which project should we improve with AI?",
+        "ai_empty": "Create a bot project first. Then you can improve it in the AI workshop.",
+        "template_choose": "Choose a ready-made template:",
+        "selected_template": "Selected: {title}.\n\nDescribe any extra requirements. To create it unchanged, send: Create as is.",
+        "ai_empty_title": "AI project workshop\n\nCreate a bot first. Then you can improve its project here with AI.",
+        "ai_prompt": "Selected: {name}.\n\nDescribe what to improve. For example: add a section or fix bugs.",
+        "guide_text": "1. Choose a bot type.\n2. Describe its tasks.\n3. AI prepares the project files.\n4. Download the ZIP and follow README.md.\n\nNever send the token in chat.",
+        "main_menu": "Main menu:", "ai_started": "AI chat started. You can send a message.",
+        "generating": "Preparing your bot project...", "ready": "Done. Send /create to make another bot.",
+        "not_found": "Project not found. Please try again.", "ai_working": "AI is reviewing and improving the project...",
+        "language_prompt": "Choose your language:"
+    }
+}
+for _language, _values in EXTRA_TEXT.items():
+    TEXT[_language].update(_values)
+
+
+async def language_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.effective_message.reply_text(
+        "Choose your language / Выберите язык / Tilni tanlang:",
+        reply_markup=language_menu()
+    )
+
+
 def get_lang(context):
     return context.user_data.get("_language", "uz")
 
@@ -151,7 +210,7 @@ TEMPLATES = {
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    context.user_data.clear()
+    clear_user_state(context)
     stored = context.bot_data.setdefault("user_languages", {}).get(str(update.effective_user.id))
     if stored not in LANGS:
         await update.effective_message.reply_text(
@@ -171,16 +230,16 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def refresh(update: Update, context: ContextTypes.DEFAULT_TYPE):
     clear_user_state(context)
-    await update.effective_message.reply_text("Menyu yangilandi.", reply_markup=ReplyKeyboardRemove())
+    await update.effective_message.reply_text(tr(context, "refresh_done"), reply_markup=ReplyKeyboardRemove())
     await update.effective_message.reply_text("XenoMaker bosh menyusi:", reply_markup=menu(context))
 
 
 async def bots_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     saved = context.bot_data.get("saved_bots", {}).get(str(update.effective_user.id), [])
     if not saved:
-        await update.effective_message.reply_text("Hozircha saqlangan loyihalaringiz yo‘q.", reply_markup=menu(context))
+        await update.effective_message.reply_text(tr(context, "empty_bots"), reply_markup=menu(context))
         return
-    lines = ["📂 Mening botlarim", ""]
+    lines = [tr(context, "bots_title"), ""]
     for i, item in enumerate(saved[-20:], 1):
         lines.append("{}. {}\n   {}".format(i, item.get("name", "Loyiha"), item.get("summary", "")))
     await update.effective_message.reply_text("\n".join(lines), reply_markup=menu(context))
@@ -190,15 +249,15 @@ async def ai_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     saved = context.bot_data.get("saved_bots", {}).get(str(update.effective_user.id), [])
     editable = [(i, item) for i, item in enumerate(saved) if item.get("files")]
     if not editable:
-        await update.effective_message.reply_text("Avval bot loyihasini yarating. Keyin AI ustaxonasida uni takomillashtirasiz.", reply_markup=menu(context))
+        await update.effective_message.reply_text(tr(context, "ai_empty"), reply_markup=menu(context))
         return
     rows = [[InlineKeyboardButton("🛠 " + str(item.get("name", "Loyiha"))[:45], callback_data="ai_project:{}".format(i))] for i, item in editable[-20:]]
-    await update.effective_message.reply_text("Qaysi loyihani AI bilan rivojlantiramiz?", reply_markup=InlineKeyboardMarkup(rows))
+    await update.effective_message.reply_text(tr(context, "ai_choose"), reply_markup=InlineKeyboardMarkup(rows))
 
 
 async def templates_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     rows = [[InlineKeyboardButton("{}. {}".format(i, item[0]), callback_data="tpl:{}".format(key))] for i, (key, item) in enumerate(TEMPLATES.items(), 1)]
-    await update.effective_message.reply_text("Tayyor shablonlardan birini tanlang:", reply_markup=InlineKeyboardMarkup(rows))
+    await update.effective_message.reply_text(tr(context, "template_choose"), reply_markup=InlineKeyboardMarkup(rows))
 
 
 async def set_commands(app):
@@ -226,12 +285,12 @@ async def set_commands(app):
     await app.bot.set_my_commands(en, language_code="en")
 
 async def create(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    context.user_data.clear()
-    await update.effective_message.reply_text("Qaysi turdagi bot kerak?", reply_markup=kinds_menu(context))
+    clear_user_state(context)
+    await update.effective_message.reply_text(tr(context, "pick_kind"), reply_markup=kinds_menu(context))
 
 async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
     clear_user_state(context)
-    await update.effective_message.reply_text("Jarayon bekor qilindi.", reply_markup=menu(context))
+    await update.effective_message.reply_text(tr(context, "cancel_done"), reply_markup=menu(context))
 
 async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
@@ -250,7 +309,7 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await q.edit_message_text(TEXT[lang]["lang_changed"] + "\\n\\n" + TEXT[lang]["welcome"], reply_markup=home_menu(context))
     elif data in ("home", "cancel"):
         clear_user_state(context)
-        await q.edit_message_text("Asosiy menyu:", reply_markup=home_menu(context))
+        await q.edit_message_text(tr(context, "main_menu"), reply_markup=home_menu(context))
     elif data == "create":
         clear_user_state(context)
         await q.edit_message_text(tr(context, "pick_kind"), reply_markup=kinds_menu(context))
@@ -311,7 +370,7 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["ai_history"] = []
         await q.edit_message_text(
             "Tanlandi: " + str(project.get("name", "Loyiha")) + "\n\nNimani yaxshilash kerakligini yozing. Masalan: dizaynni yangila, yangi bo‘lim qo‘sh, xatolarni tuzat yoki kodni optimallashtir. AI loyihani tahrir qilib, yangilangan ZIP yuboradi.")
-        await q.message.reply_text("AI suhbat boshlandi. Xabar yozishingiz mumkin.", reply_markup=ai_controls())
+        await q.message.reply_text(tr(context, "ai_started"), reply_markup=ai_controls())
     elif data == "ai_cancel":
         context.user_data.pop("waiting_ai", None)
         context.user_data.pop("ai_project_index", None)
@@ -509,12 +568,12 @@ async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if request == "❌ Bekor qilish":
             clear_user_state(context)
             await update.effective_message.reply_text("AI suhbat bekor qilindi.", reply_markup=ReplyKeyboardRemove())
-            await update.effective_message.reply_text("Asosiy menyu:", reply_markup=menu(context))
+            await update.effective_message.reply_text(tr(context, "main_menu"), reply_markup=menu(context))
             return
         if request == "🏠 Menyu":
             clear_user_state(context)
             await update.effective_message.reply_text("Asosiy menyu:", reply_markup=ReplyKeyboardRemove())
-            await update.effective_message.reply_text("Kerakli bo‘limni tanlang:", reply_markup=menu(context))
+            await update.effective_message.reply_text(tr(context, "choose_section"), reply_markup=menu(context))
             return
         if request == "📦 ZIP faylni olish":
             index = context.user_data.get("ai_project_index", -1)
@@ -539,7 +598,7 @@ async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await update.effective_message.reply_text("Loyiha topilmadi. /start orqali AI bo‘limini qayta oching.", reply_markup=menu(context))
             return
         history = context.user_data.setdefault("ai_history", [])
-        status = await update.effective_message.reply_text("✨ AI loyihani tahlil qilib, yaxshilayapti...")
+        status = await update.effective_message.reply_text(tr(context, "ai_working"))
         try:
             project = await refine_project(saved[index], request, history[-10:], get_lang(context))
             filename = re.sub(r"[^A-Za-z0-9_-]+", "-", str(project.get("project_name", saved[index].get("name", "telegram-bot")))).strip("-")[:40] or "telegram-bot"
@@ -609,7 +668,7 @@ async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         log.exception("Loyiha yaratilmadi")
         await status.edit_text("Loyiha yaratishda xatolik. Sozlamalarni tekshirib, qayta urinib ko‘ring.")
     finally:
-        context.user_data.clear()
+        clear_user_state(context)
 
 
 async def webapp_data(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1257,6 +1316,7 @@ def main():
     telegram_app.add_handler(CommandHandler("templates", templates_cmd))
     telegram_app.add_handler(CommandHandler("ai", ai_cmd))
     telegram_app.add_handler(CommandHandler("help", help_cmd))
+    telegram_app.add_handler(CommandHandler("language", language_cmd))
     telegram_app.add_handler(CommandHandler("cancel", cancel))
     telegram_app.add_handler(CommandHandler("refresh", refresh))
     telegram_app.add_handler(CallbackQueryHandler(buttons))
