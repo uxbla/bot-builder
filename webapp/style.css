@@ -80,3 +80,21 @@ html,body{background:var(--bg)}.app-shell{max-width:820px;padding:0 20px calc(11
 .page-title{font-size:27px;letter-spacing:-1.2px}.page-sub{font-size:12px}.list-card,.form-card,.empty-card,.integration-card{border-radius:18px;box-shadow:var(--shadow)}.form-card{padding:18px}.form-card textarea,.form-card input,.form-card select{border-radius:13px;padding:14px;background:var(--bg)}.back{color:var(--accent);font-size:11px}.template-grid{gap:12px}.template-card{border-radius:18px}.template-art{height:122px}
 @media(max-width:480px){.hero{min-height:290px;padding:23px 20px}.hero-visual{right:-52px;opacity:.38}.hero-copy{max-width:290px}.hero h1{font-size:34px}.hero p{max-width:250px}.quick-card{min-height:128px;padding:13px}.tabbar{border-radius:18px 18px 0 0}}
 @media(min-width:600px){.hero{min-height:330px;padding:38px}.hero-visual{right:50px;width:220px;height:220px}.ring-one{width:205px;height:205px}.ring-two{width:145px;height:145px}.quick-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.quick-card{min-height:150px}}
+
+
+/* Bot builder flow */
+.builder-type-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:17px 0}
+.builder-type-card{position:relative;min-height:158px;padding:16px;text-align:left;border:1px solid var(--line);border-radius:19px;background:var(--surface);color:var(--text);display:flex;flex-direction:column;align-items:flex-start;gap:9px;box-shadow:var(--shadow);transition:transform .18s,border-color .18s}
+.builder-type-card:active{transform:scale(.98);border-color:var(--accent)}
+.builder-type-icon{width:43px;height:43px;border-radius:14px;display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 12%,var(--surface));color:var(--accent);font-size:23px;font-weight:700}
+.builder-type-card b{font-size:13px;letter-spacing:-.2px}.builder-type-card small{max-width:190px;color:var(--muted);font-size:10px;line-height:1.5}.builder-type-arrow{position:absolute;right:14px;top:17px;color:var(--muted)}
+.builder-detail-hero{display:flex;align-items:center;gap:13px;padding:17px;border:1px solid var(--line);border-radius:18px;background:var(--surface);margin:16px 0}
+.builder-detail-hero .builder-type-icon{width:50px;height:50px;flex:none}.builder-detail-hero b,.builder-detail-hero small{display:block}.builder-detail-hero b{font-size:13px}.builder-detail-hero small{font-size:10px;color:var(--muted);margin-top:5px}
+.builder-feature-list{border:1px solid var(--line);border-radius:17px;background:var(--surface);overflow:hidden}
+.builder-feature{display:flex;align-items:center;gap:12px;padding:14px;border-bottom:1px solid var(--line)}.builder-feature:last-child{border:0}.builder-feature span{font-size:10px;color:var(--accent);font-weight:800}.builder-feature b{font-size:11px;font-weight:600}.builder-feature i{margin-left:auto;color:var(--green);font-style:normal}
+.builder-action-stack{display:grid;gap:10px;margin-top:16px}.builder-action-stack .primary{width:100%}.secondary-action{width:100%;padding:14px;border:1px solid var(--line);border-radius:13px;background:var(--surface);font-size:12px;font-weight:700;text-align:center}
+.sample-chat{margin:16px 0;padding:15px;border:1px solid var(--line);border-radius:19px;background:var(--surface);box-shadow:var(--shadow)}
+.sample-top{display:flex;align-items:center;gap:10px;padding-bottom:13px;border-bottom:1px solid var(--line)}.sample-avatar{width:38px;height:38px;display:grid;place-items:center;border-radius:12px;background:color-mix(in srgb,var(--accent) 12%,var(--surface));color:var(--accent);font-size:20px}.sample-top b,.sample-top small{display:block}.sample-top b{font-size:12px}.sample-top small{font-size:10px;color:var(--muted);margin-top:3px}.sample-online{margin-left:auto;color:var(--green);font-size:10px}
+.sample-message{margin:15px 0;padding:13px;border-radius:13px 13px 13px 4px;background:var(--bg);font-size:11px;line-height:1.6}.sample-buttons{display:grid;grid-template-columns:1fr 1fr;gap:8px}.sample-buttons span{padding:11px 8px;border:1px solid var(--line);border-radius:10px;text-align:center;font-size:10px;font-weight:600}
+.full-action{width:100%}.field-hint{font-size:10px;color:var(--muted);line-height:1.5;margin:10px 0 0}
+@media(max-width:380px){.builder-type-grid{gap:8px}.builder-type-card{padding:12px;min-height:150px}.builder-type-card b{font-size:12px}}
