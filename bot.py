@@ -48,15 +48,32 @@ child_tasks: dict[int, asyncio.Task] = {}
 child_bots: dict[int, Bot] = {}
 user_state: dict[int, tuple[str, str | None]] = {}
 
-def main_menu():
-    return ReplyKeyboardMarkup(
-        keyboard=[
-            [KeyboardButton(text="➕ Bot yaratish"), KeyboardButton(text="🤖 Botlarim")],
-            [KeyboardButton(text="📖 Qo‘llanma"), KeyboardButton(text="👤 Profilim")],
-            [KeyboardButton(text="💎 Premium"), KeyboardButton(text="🆘 Yordam")],
-            [KeyboardButton(text="🌐 Til")]
-        ], resize_keyboard=True, is_persistent=True
-    )
+LANGUAGES = {
+    "uz": {"name":"🇺🇿 O‘zbekcha","create":"➕ Bot yaratish","bots":"🤖 Botlarim","help":"📖 Qo‘llanma","profile":"👤 Profilim","premium":"💎 Premium","support":"🆘 Yordam","language":"🌐 Til","welcome":"XenoMaker’ga xush kelibsiz!","choose":"Kerakli bo‘limni tanlang.","language_saved":"Til o‘zgartirildi: O‘zbekcha","guide":"Qo‘llanma","guide_text":"1. Bot yaratish bo‘limiga kiring.\n2. Bot turini tanlang.\n3. Yangi bot yaratish tugmasini bosing.\n4. Botlarim bo‘limidan boshqaring.","subscribe":"XenoMaker’dan foydalanish uchun avval @oqfull kanaliga obuna bo‘ling.","join":"📢 Kanalga obuna bo‘lish","check":"🔄 Obunani tekshirish"},
+    "ru": {"name":"🇷🇺 Русский","create":"➕ Создать бота","bots":"🤖 Мои боты","help":"📖 Руководство","profile":"👤 Профиль","premium":"💎 Премиум","support":"🆘 Помощь","language":"🌐 Язык","welcome":"Добро пожаловать в XenoMaker!","choose":"Выберите нужный раздел.","language_saved":"Язык изменён: Русский","guide":"Руководство","guide_text":"1. Откройте создание бота.\n2. Выберите тип.\n3. Нажмите «Создать нового бота».\n4. Управляйте ботом в разделе «Мои боты».","subscribe":"Чтобы пользоваться XenoMaker, сначала подпишитесь на канал @oqfull.","join":"📢 Подписаться на канал","check":"🔄 Проверить подписку"},
+    "en": {"name":"🇬🇧 English","create":"➕ Create bot","bots":"🤖 My bots","help":"📖 Guide","profile":"👤 My profile","premium":"💎 Premium","support":"🆘 Help","language":"🌐 Language","welcome":"Welcome to XenoMaker!","choose":"Choose a section to continue.","language_saved":"Language changed: English","guide":"Guide","guide_text":"1. Open Create bot.\n2. Choose a bot type.\n3. Tap Create new bot.\n4. Manage it in My bots.","subscribe":"Subscribe to the @oqfull channel before using XenoMaker.","join":"📢 Subscribe to channel","check":"🔄 Check subscription"}
+}
+
+async def get_language(user_id: int) -> str:
+    cur = await db.execute("SELECT language FROM users WHERE user_id=?", (user_id,))
+    row = await cur.fetchone()
+    return row[0] if row and row[0] in LANGUAGES else "uz"
+
+def main_menu(lang: str = "uz"):
+    t = LANGUAGES.get(lang, LANGUAGES["uz"])
+    return ReplyKeyboardMarkup(keyboard=[
+        [KeyboardButton(text=t["create"]), KeyboardButton(text=t["bots"])],
+        [KeyboardButton(text=t["help"]), KeyboardButton(text=t["profile"])],
+        [KeyboardButton(text=t["premium"]), KeyboardButton(text=t["support"])],
+        [KeyboardButton(text=t["language"])]
+    ], resize_keyboard=True, is_persistent=True)
+
+def language_keyboard():
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=LANGUAGES["uz"]["name"], callback_data="language:uz")],
+        [InlineKeyboardButton(text=LANGUAGES["ru"]["name"], callback_data="language:ru")],
+        [InlineKeyboardButton(text=LANGUAGES["en"]["name"], callback_data="language:en")]
+    ])
 
 def type_menu():
     return InlineKeyboardMarkup(inline_keyboard=[
@@ -94,7 +111,10 @@ async def init_db():
     db = await aiosqlite.connect(DB_PATH)
     await db.execute("PRAGMA journal_mode=WAL")
     await db.execute("""CREATE TABLE IF NOT EXISTS users(
-        user_id INTEGER PRIMARY KEY, username TEXT, first_name TEXT, created_at TEXT)""")
+        user_id INTEGER PRIMARY KEY, username TEXT, first_name TEXT, created_at TEXT, language TEXT DEFAULT 'uz')""")
+    user_columns = await (await db.execute("PRAGMA table_info(users)")).fetchall()
+    if "language" not in {column[1] for column in user_columns}:
+        await db.execute("ALTER TABLE users ADD COLUMN language TEXT DEFAULT 'uz'")
     await db.execute("""CREATE TABLE IF NOT EXISTS bots(
         bot_id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL, username TEXT, name TEXT,
         kind TEXT NOT NULL, token_enc TEXT NOT NULL, active INTEGER DEFAULT 1,
@@ -136,9 +156,9 @@ def decrypt_token(value: str) -> str:
 
 async def save_user(user):
     await db.execute(
-        "INSERT INTO users(user_id,username,first_name,created_at) VALUES(?,?,?,?) "
+        "INSERT INTO users(user_id,username,first_name,created_at,language) VALUES(?,?,?,?,?) "
         "ON CONFLICT(user_id) DO UPDATE SET username=excluded.username,first_name=excluded.first_name",
-        (user.id, user.username or "", user.first_name or "", datetime.now(timezone.utc).isoformat())
+        (user.id, user.username or "", user.first_name or "", datetime.now(timezone.utc).isoformat(), "uz")
     )
     await db.commit()
 
@@ -662,10 +682,11 @@ async def stop_child(bot_id: int):
 REQUIRED_CHANNEL = "@oqfull"
 REQUIRED_CHANNEL_URL = "https://t.me/oqfull"
 
-def required_subscription_keyboard():
+def required_subscription_keyboard(lang: str = "uz"):
+    t = LANGUAGES.get(lang, LANGUAGES["uz"])
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="📢 Kanalga obuna bo‘lish", url=REQUIRED_CHANNEL_URL)],
-        [InlineKeyboardButton(text="🔄 Obunani tekshirish", callback_data="main_sub_check")]
+        [InlineKeyboardButton(text=t["join"], url=REQUIRED_CHANNEL_URL)],
+        [InlineKeyboardButton(text=t["check"], callback_data="main_sub_check")]
     ])
 
 async def has_required_subscription(user_id: int) -> bool:
@@ -677,32 +698,18 @@ async def has_required_subscription(user_id: int) -> bool:
         return False
 
 async def ask_required_subscription(message: Message):
-    await message.answer(
-        "🔒 XenoMaker’dan foydalanish uchun avval @oqfull kanaliga obuna bo‘ling.\n"
-        "Obuna bo‘lgach, «Obunani tekshirish» tugmasini bosing.",
-        reply_markup=required_subscription_keyboard()
-    )
+    lang = await get_language(message.from_user.id)
+    t = LANGUAGES[lang]
+    await message.answer("🔒 " + t["subscribe"], reply_markup=required_subscription_keyboard(lang))
 
 async def cmd_start(message: Message):
     await save_user(message.from_user)
+    lang = await get_language(message.from_user.id)
     if not await has_required_subscription(message.from_user.id):
         await ask_required_subscription(message)
         return
-    await message.answer(
-        "✨🚀━━━━━━━━━━━━🚀✨\n"
-        "   𝗫𝗘𝗡𝗢𝗠𝗔𝗞𝗘𝗥 | 𝗕𝗢𝗧 𝗦𝗧𝗨𝗗𝗜𝗢\n"
-        "✨🚀━━━━━━━━━━━━🚀✨\n\n"
-        "🤖 𝗢‘𝘇 𝗧𝗲𝗹𝗲𝗴𝗿𝗮𝗺 𝗯𝗼𝘁𝗶𝗻𝗴𝗶𝘇𝗻𝗶 𝘆𝗮𝗿𝗮𝘁𝗶𝗻𝗴 𝘃𝗮 𝗯𝗼𝘀𝗵𝗾𝗮𝗿𝗶𝗻𝗴! 🎛\n\n"
-        "💡 Dasturlash shart emas!\n"
-        "👇 Kerakli bo‘limni tanlang va bosqichlarni bajaring.\n\n"
-        "💎━━━━━━━━━━━━━━💎\n"
-        "➕ 𝗕𝗼𝘁 𝘆𝗮𝗿𝗮𝘁𝗶𝘀𝗵 — yangi loyiha boshlash 🆕\n"
-        "🤖 𝗕𝗼𝘁𝗹𝗮𝗿𝗶𝗺 — botlaringizni boshqarish ⚙️\n"
-        "📖 𝗤𝗼‘𝗹𝗹𝗮𝗻𝗺𝗮 — foydalanish yo‘riqnomasi 🧭\n"
-        "💎━━━━━━━━━━━━━━💎\n\n"
-        "🎉 𝗫𝘂𝘀𝗵 𝗸𝗲𝗹𝗶𝗯𝘀𝗶𝘇! 🤝🔥",
-        reply_markup=main_menu()
-    )
+    t = LANGUAGES[lang]
+    await message.answer("✨🚀━━━━━━━━━━━━🚀✨\n   𝗫𝗘𝗡𝗢𝗠𝗔𝗞𝗘𝗥 | 𝗕𝗢𝗧 𝗦𝗧𝗨𝗗𝗜𝗢\n✨🚀━━━━━━━━━━━━🚀✨\n\n🤖 " + t["welcome"] + "\n👇 " + t["choose"], reply_markup=main_menu(lang))
 
 async def cmd_create(message: Message):
     await message.answer(
@@ -779,20 +786,24 @@ async def on_text(message: Message):
             await ask_required_subscription(message)
         return
     text = (message.text or "").strip()
-    if text == "➕ Bot yaratish":
+    lang = await get_language(message.from_user.id)
+    t = LANGUAGES[lang]
+    if text == t["language"] or text == "🌐 Til":
+        await message.answer("Interfeys tilini tanlang / Выберите язык / Choose language:", reply_markup=language_keyboard())
+    elif text == t["create"] or text == "➕ Bot yaratish":
         await cmd_create(message)
-    elif text == "🤖 Botlarim":
+    elif text == t["bots"] or text == "🤖 Botlarim":
         await cmd_bots(message)
-    elif text == "📖 Qo‘llanma":
-        await cmd_help(message)
-    elif text == "👤 Profilim":
-        await cmd_profile(message)
-    elif text == "💎 Premium":
+    elif text == t["help"] or text == "📖 Qo‘llanma":
+        await message.answer(t["guide"] + "\n" + t["guide_text"], reply_markup=main_menu(lang))
+    elif text == t["profile"] or text == "👤 Profilim":
+        cur = await db.execute("SELECT COUNT(*) FROM bots WHERE owner_id=?", (message.from_user.id,))
+        count = (await cur.fetchone())[0]
+        await message.answer(t["profile"] + f"\nID: {message.from_user.id}\nBots: {count}", reply_markup=main_menu(lang))
+    elif text == t["premium"] or text == "💎 Premium":
         await message.answer("Premium tarif hozircha yoqilmagan. Tariflar tayyor bo‘lganda shu yerda ko‘rinadi.")
-    elif text == "🆘 Yordam":
-        await message.answer("Yordam uchun ushbu bot egasiga murojaat qiling.")
-    elif text == "🌐 Til":
-        await message.answer("Hozircha interfeys o‘zbek tilida ishlaydi.")
+    elif text == t["support"] or text == "🆘 Yordam":
+        await message.answer({"uz":"Yordam uchun bot egasiga murojaat qiling.","ru":"Обратитесь к владельцу бота за помощью.","en":"Contact the bot owner for help."}[lang], reply_markup=main_menu(lang))
     else:
         state = user_state.get(message.from_user.id)
         if not state:
@@ -941,6 +952,16 @@ async def on_text(message: Message):
 async def on_callback(call: CallbackQuery):
     data = call.data or ""
     uid = call.from_user.id
+    if data.startswith("language:"):
+        selected = data.split(":", 1)[1]
+        if selected not in LANGUAGES:
+            await call.answer("Unknown language", show_alert=True)
+            return
+        await db.execute("UPDATE users SET language=? WHERE user_id=?", (selected, uid))
+        await db.commit()
+        await call.answer("Language updated")
+        await call.message.answer(LANGUAGES[selected]["language_saved"], reply_markup=main_menu(selected))
+        return
     if data == "main_sub_check":
         if await has_required_subscription(uid):
             await call.message.answer("✅ Obuna tasdiqlandi. XenoMaker’dan foydalanishingiz mumkin.", reply_markup=main_menu())
