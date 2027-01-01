@@ -18,7 +18,7 @@ from aiogram.filters import CommandStart, Command
 from aiogram.exceptions import TelegramUnauthorizedError
 from aiogram.types import (
     Message, CallbackQuery, ReplyKeyboardMarkup, KeyboardButton,
-    KeyboardButtonRequestManagedBot, InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo
+    KeyboardButtonRequestManagedBot, InlineKeyboardMarkup, InlineKeyboardButton
 )
 
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
@@ -64,12 +64,17 @@ async def get_language(user_id: int) -> str:
 
 def main_menu(lang: str = "uz"):
     t = LANGUAGES.get(lang, LANGUAGES["uz"])
-    return ReplyKeyboardMarkup(keyboard=[
-        [KeyboardButton(text=t["create"]), KeyboardButton(text=t["bots"])],
-        [KeyboardButton(text=t["ai"]), KeyboardButton(text=t["help"])],
-        [KeyboardButton(text=t["profile"]), KeyboardButton(text=t["premium"])],
-        [KeyboardButton(text=t["support"]), KeyboardButton(text=t["language"])]
-    ], resize_keyboard=True, is_persistent=True)
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [KeyboardButton(text=t["create"]), KeyboardButton(text=t["bots"])],
+            [KeyboardButton(text=t["ai"]), KeyboardButton(text=t["profile"])],
+            [KeyboardButton(text=t["help"]), KeyboardButton(text=t["premium"])],
+            [KeyboardButton(text=t["support"]), KeyboardButton(text=t["language"])]
+        ],
+        resize_keyboard=True,
+        is_persistent=True,
+        input_field_placeholder=t["choose"]
+    )
 
 def language_keyboard():
     return InlineKeyboardMarkup(inline_keyboard=[
@@ -185,12 +190,6 @@ def template_keyboard(kind: str, bot_id: int | None = None):
         "friends": [["👤 Profil yaratish", "🔎 Do‘stlarni ko‘rish"], ["🛡 Maxfiylik", "ℹ️ Qoidalar"]]
     }
     rows = [[KeyboardButton(text=item) for item in line] for line in layouts.get(kind, [["ℹ️ Ma’lumot"]])]
-    if bot_id is not None:
-        public_url = os.getenv("PUBLIC_URL", "https://bot-builder-28lg.onrender.com").rstrip("/")
-        rows.insert(0, [KeyboardButton(
-            text="🚀 Mini App ochish",
-            web_app=WebAppInfo(url=f"{public_url}/{'music' if kind == 'music' else 'miniapp'}?bot_id={bot_id}")
-        )])
     return ReplyKeyboardMarkup(keyboard=rows, resize_keyboard=True, is_persistent=True)
 
 
@@ -683,10 +682,20 @@ async def stop_child(bot_id: int):
         await child.session.close()
 
 async def cmd_start(message: Message):
+    if not message.from_user:
+        return
     await save_user(message.from_user)
+    user_state.pop(message.from_user.id, None)
     lang = await get_language(message.from_user.id)
     t = LANGUAGES[lang]
-    await message.answer("✨🚀━━━━━━━━━━━━🚀✨\n   𝗫𝗘𝗡𝗢𝗠𝗔𝗞𝗘𝗥 | 𝗕𝗢𝗧 𝗦𝗧𝗨𝗗𝗜𝗢\n✨🚀━━━━━━━━━━━━🚀✨\n\n🤖 " + t["welcome"] + "\n👇 " + t["choose"], reply_markup=main_menu(lang))
+    welcome = (
+        "✨🚀━━━━━━━━━━━━🚀✨\n"
+        "   𝗫𝗘𝗡𝗢𝗠𝗔𝗞𝗘𝗥 | 𝗕𝗢𝗧 𝗦𝗧𝗨𝗗𝗜𝗢\n"
+        "✨🚀━━━━━━━━━━━━🚀✨\n\n"
+        f"🤖 {t['welcome']}\n"
+        f"👇 {t['choose']}"
+    )
+    await message.answer(welcome, reply_markup=main_menu(lang))
 
 async def cmd_create(message: Message):
     await message.answer(
@@ -1813,11 +1822,6 @@ async def main():
     async def health(request):
         return web.json_response({"ok": True, "service": "xenomaker-manager"})
     app.router.add_get("/", health)
-    app.router.add_get("/miniapp", miniapp_page)
-    app.router.add_get("/music", music_page)
-    app.router.add_post("/api/miniapp", miniapp_api)
-    app.router.add_post("/api/music/stream", music_stream)
-    app.router.add_post("/api/music/catalog", music_catalog)
     app.router.add_get("/healthz", health)
     runner = web.AppRunner(app)
     await runner.setup()
