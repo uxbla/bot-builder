@@ -816,10 +816,10 @@ async def api_create(request):
         except (ValueError, TypeError, IndexError):
             raise web.HTTPBadRequest(text="Shablon topilmadi.")
         description = template[1] + ("\n\nQo‘shimcha talablar: " + description if description else "")
-    if selected_bot:
-        description += (f"\\n\\nUlangan Telegram bot: {selected_bot.get('name')} (@{selected_bot.get('username')}). " 
-                        "Loyihadagi bot tokenini faqat BOT_TOKEN environment variable orqali o‘qisin. " 
-                        "Tokenni kodga, ZIP faylga yoki README ichiga yozma. .env.example da BOT_TOKEN= kiritsin.")
+    bot_context = (f"Ulangan Telegram bot: {selected_bot.get('name')} (@{selected_bot.get('username')}). " if selected_bot else "")
+    description += ("\\n\\n" + bot_context +
+                    "Telegram bot tokenini faqat os.getenv('BOT_TOKEN') yoki os.getenv('TELEGRAM_BOT_TOKEN') orqali ol. " 
+                    "Tokenni kodga, README yoki repositoryga hech qachon yozma. .env.example faylida faqat bo‘sh qiymat ko‘rsat.")
     if len(description) < 12 or len(description) > 3000:
         raise web.HTTPBadRequest(text="Vazifa 12–3000 belgi oralig‘ida bo‘lishi kerak.")
     try:
