@@ -25,16 +25,16 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 log = logging.getLogger("xenomaker")
 
 KINDS = {
-    "music": ("🎵 Musiqa", "Audio katalogi, qidiruv, audio yuborish va admin boshqaruvi. Faqat tarqatishga ruxsat berilgan fayllar."),
-    "movie": ("🎬 Kino", "Litsenziyalangan video katalogi, janrlar, qidiruv va admin boshqaruvi."),
-    "friends": ("💞 Do‘stlar", "Umumiy qiziqishlar asosida do‘st topish. Bloklash, shikoyat va maxfiylik boshqaruvi mavjud bo‘ladi."),
-    "shop": ("🛒 Do‘kon", "Mahsulotlar katalogi, buyurtmalar, savat va admin xabarnomalari.")
+    "music": ("🎧 Musiqa studiyasi", "Tartibli audio katalog, trek tavsiflari, qidiruv va administrator orqali material qo‘shish."),
+    "movie": ("🎬 Kino katalogi", "Video katalog, tavsiflar, qidiruv va administrator orqali yangi materiallarni joylash."),
+    "friends": ("👥 Qiziqishlar jamoasi", "Ochiq profil, qiziqishlar bo‘yicha tanishish, profilni yashirish va maxfiylik boshqaruvi."),
+    "shop": ("🛍 Onlayn do‘kon", "Mahsulot katalogi, narxlar, buyurtma yuborish va buyurtmalarni boshqarish.")
 }
 KIND_FEATURES = {
-    "music": "🎵 Musiqa bot\n\n• Audio katalog\n• Qidiruv\n• Audio yuborish\n• Admin boshqaruvi",
-    "movie": "🎬 Kino bot\n\n• Video katalog\n• Janrlar\n• Qidiruv\n• Faqat ruxsat etilgan kontent",
-    "friends": "💞 Do‘stlar bot\n\n• Qiziqishlar bo‘yicha moslashtirish\n• Profilni yashirish\n• Bloklash va shikoyat\n• Romantik tanishuv funksiyasi yo‘q",
-    "shop": "🛒 Do‘kon bot\n\n• Mahsulotlar katalogi\n• Buyurtmalar\n• Savat\n• Admin xabarnomalari"
+    "music": "🎧 MUSIQA STUDIYASI\n\n🎵 Audio katalog va trek tavsiflari\n🔎 Nomi bo‘yicha qidiruv\n📥 Admin tomonidan audio qo‘shish\n⚙️ Alohida boshqaruv paneli\n\nAdmin: /admin · Material qo‘shish: /additem",
+    "movie": "🎬 KINO KATALOGI\n\n🎞 Video katalog va tavsiflar\n🔎 Nomi bo‘yicha qidiruv\n📥 Admin tomonidan video qo‘shish\n⚙️ Alohida boshqaruv paneli\n\nFaqat tarqatishga ruxsat berilgan kontent.\nAdmin: /admin · Material qo‘shish: /additem",
+    "friends": "👥 QIZIQISHLAR JAMOASI\n\n👤 Ochiq profil yaratish\n🔎 Boshqa profillarni ko‘rish\n🚫 Keraksiz profilni yashirish\n🛡 Profilni o‘chirish va maxfiylik\n\nRomantik tanishuv emas. Profilga maxfiy ma’lumot kiritmang.",
+    "shop": "🛍 ONLAYN DO‘KON\n\n📦 Mahsulotlar katalogi\n💳 Narx va tavsiflar\n🛒 Buyurtma yuborish\n📋 Buyurtmalar tarixini ko‘rish\n⚙️ Admin panel va buyurtmalar\n\nAdmin: /admin · Mahsulot qo‘shish: /additem"
 }
 
 db: aiosqlite.Connection | None = None
