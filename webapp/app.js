@@ -103,8 +103,15 @@
     return response.json();
   }
   function showResult(project, actionLabel = "Loyiha tayyor") {
-    view.innerHTML = pageHeader(actionLabel, "Loyiha hisobingizga saqlandi. ZIP faylni shu yerdan yuklab olishingiz mumkin.") +
-      '<div class="empty-card"><div class="empty-icon">✓</div><b>'+escapeHtml(project.name)+'</b><p>'+escapeHtml(project.summary || "Loyiha tayyor.")+'</p><button class="primary" data-download="'+project.index+'">ZIP faylni yuklab olish</button><button class="back" data-page="bots">Mening botlarimga o‘tish</button></div>';
+    view.innerHTML = pageHeader(actionLabel, "Loyiha saqlandi. Endi uni Telegram bot sifatida ishga tushirishingiz mumkin.") +
+      '<div class="empty-card"><div class="empty-icon">✓</div><b>'+escapeHtml(project.name)+'</b><p>'+escapeHtml(project.summary || "Loyiha tayyor.")+'</p><button class="primary" data-launch-page="'+project.index+'">Botni ishga tushirish →</button><button class="back" data-page="bots">Mening botlarimga o‘tish</button></div>';
+  }
+  async function launchPage(index) {
+    const data = await (await api("/projects")).json();
+    const project = data.projects.find(p => Number(p.index) === Number(index));
+    view.innerHTML = pageHeader("Botni ishga tushirish", "Bot tokenini shu yerga kiriting. U kodga yoki GitHub repositoryga yozilmaydi.") +
+      '<div class="form-card"><label for="deploy-bot-id">Avval ulangan bot</label><select id="deploy-bot-id"><option value="">Saqlangan botni tanlang</option></select><label for="deploy-token">Yoki yangi Bot API tokeni</label><input id="deploy-token" type="password" autocomplete="off" placeholder="BotFather tokeni"><button class="primary" data-deploy="'+index+'">Botni ishga tushirish</button></div>';
+    loadBotChoices("deploy-bot-id");
   }
   async function loadBots() {
     try {
@@ -115,7 +122,7 @@
         return;
       }
       view.innerHTML = pageHeader("Mening botlarim","Loyihalar shu hisobda saqlanadi.") +
-        '<div class="project-list">'+data.projects.map(p=>'<div class="list-card"><span class="list-icon">⌘</span><span><b>'+escapeHtml(p.name)+'</b><small>'+escapeHtml(p.summary)+'</small></span><button class="primary" data-download="'+p.index+'">ZIP</button></div>').join("")+'</div>';
+        '<div class="project-list">'+data.projects.map(p=>'<div class="list-card"><span class="list-icon">⌘</span><span><b>'+escapeHtml(p.name)+'</b><small>'+escapeHtml(p.summary)+'</small></span><button class="primary" data-launch-page="'+p.index+'">Ochish</button></div>').join("")+'</div>';
     } catch (error) {
       view.innerHTML = pageHeader("Mening botlarim","") + '<div class="empty-card"><b>'+escapeHtml(error.message)+'</b></div>';
     }
@@ -205,7 +212,7 @@
     view.innerHTML = pageHeader("Qanday ishlaydi?","XenoMaker bilan bot yaratish uch bosqichdan iborat.") +
       '<div class="list-card"><span class="list-icon">01</span><span><b>G‘oyani tanlang</b><small>Yangi loyiha yoki tayyor shablon.</small></span></div>' +
       '<div class="list-card"><span class="list-icon">02</span><span><b>Talablarni yozing</b><small>Bot nima ish bajarishini tushuntiring.</small></span></div>' +
-      '<div class="list-card"><span class="list-icon">03</span><span><b>ZIP loyihani oling</b><small>AI kodni tayyorlaydi.</small></span></div>';
+      '<div class="list-card"><span class="list-icon">03</span><span><b>Botni ishga tushiring</b><small>Tokenni kiriting va Render’da deploy qiling.</small></span></div>';
   }
   function createPage() {
     view.innerHTML = pageHeader("Yangi bot yaratish","Bot vazifasini yozing va avval ulangan botingizni tanlang.") +
@@ -319,6 +326,23 @@
       return;
     }
     if (target.dataset.action === "connect-bot") { await saveConnectedBot(target); return; }
+    if (target.dataset.launchPage !== undefined) { try { await launchPage(target.dataset.launchPage); } catch (error) { alert(error.message); } return; }
+    if (target.dataset.deploy !== undefined) {
+      const index = target.dataset.deploy;
+      const tokenField = document.getElementById("deploy-token");
+      const botSelect = document.getElementById("deploy-bot-id");
+      const token = tokenField ? tokenField.value.trim() : "";
+      const botId = botSelect ? botSelect.value : "";
+      if (!token && !botId) { alert("Saqlangan botni tanlang yoki token kiriting."); return; }
+      target.disabled = true; target.textContent = "GitHub va Render’ga uzatilmoqda…";
+      try {
+        const response = await api("/deploy/" + encodeURIComponent(index), {method:"POST", body:JSON.stringify({token, botId})});
+        const result = await response.json();
+        view.innerHTML = pageHeader("Deploy boshlandi", "Bot Render’da tayyorlanmoqda.") +
+          '<div class="empty-card"><b>Bot serverga yuborildi</b><p>'+(result.url ? '<a href="'+escapeHtml(result.url)+'" target="_blank" rel="noopener">Bot serverini ochish</a>' : 'Render deploy holatini tekshiring.')+'</p><button class="back" data-page="bots">Mening botlarim</button></div>';
+      } catch (error) { alert(error.message); target.disabled = false; target.textContent = "Botni ishga tushirish"; }
+      return;
+    }
     if (target.dataset.action === "create") {
       const field = document.getElementById("bot-idea");
       const description = field ? field.value.trim() : "";
@@ -357,7 +381,7 @@
       } catch (error) { alert(error.message); button.disabled = false; button.textContent = "Shu shablondan bot yaratish →"; }
       return;
     }
-    if (target.dataset.download !== undefined) { await downloadProject(target.dataset.download); return; }
+
   });
 
   document.querySelectorAll(".tab-icon").forEach(node => { node.innerHTML = icon(node.dataset.icon); });
