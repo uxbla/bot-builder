@@ -170,7 +170,7 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def refresh(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    context.user_data.clear()
+    clear_user_state(context)
     await update.effective_message.reply_text("Menyu yangilandi.", reply_markup=ReplyKeyboardRemove())
     await update.effective_message.reply_text("XenoMaker bosh menyusi:", reply_markup=menu(context))
 
@@ -203,23 +203,34 @@ async def templates_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def set_commands(app):
     from telegram import BotCommand
-    await app.bot.set_my_commands([
-        BotCommand("start", "Bosh menyu"),
-        BotCommand("create", "Yangi bot yaratish"),
-        BotCommand("bots", "Mening botlarim"),
-        BotCommand("templates", "Tayyor shablonlar"),
-        BotCommand("ai", "AI ustaxona"),
-        BotCommand("help", "Yordam"),
-        BotCommand("cancel", "Jarayonni bekor qilish"),
-    ])
-
+    uz = [
+        BotCommand("start", "Bosh menyu"), BotCommand("create", "Yangi bot yaratish"),
+        BotCommand("bots", "Mening botlarim"), BotCommand("templates", "Tayyor shablonlar"),
+        BotCommand("ai", "AI ustaxona"), BotCommand("help", "Yordam"),
+        BotCommand("cancel", "Jarayonni bekor qilish"), BotCommand("language", "Tilni o‘zgartirish")
+    ]
+    ru = [
+        BotCommand("start", "Главное меню"), BotCommand("create", "Создать бота"),
+        BotCommand("bots", "Мои боты"), BotCommand("templates", "Шаблоны"),
+        BotCommand("ai", "ИИ-мастерская"), BotCommand("help", "Помощь"),
+        BotCommand("cancel", "Отмена"), BotCommand("language", "Сменить язык")
+    ]
+    en = [
+        BotCommand("start", "Main menu"), BotCommand("create", "Create a bot"),
+        BotCommand("bots", "My bots"), BotCommand("templates", "Templates"),
+        BotCommand("ai", "AI workshop"), BotCommand("help", "Help"),
+        BotCommand("cancel", "Cancel"), BotCommand("language", "Change language")
+    ]
+    await app.bot.set_my_commands(uz)
+    await app.bot.set_my_commands(ru, language_code="ru")
+    await app.bot.set_my_commands(en, language_code="en")
 
 async def create(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear()
     await update.effective_message.reply_text("Qaysi turdagi bot kerak?", reply_markup=kinds_menu(context))
 
 async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    context.user_data.clear()
+    clear_user_state(context)
     await update.effective_message.reply_text("Jarayon bekor qilindi.", reply_markup=menu(context))
 
 async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -238,10 +249,10 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await context.application.update_persistence()
         await q.edit_message_text(TEXT[lang]["lang_changed"] + "\\n\\n" + TEXT[lang]["welcome"], reply_markup=home_menu(context))
     elif data in ("home", "cancel"):
-        context.user_data.clear()
+        clear_user_state(context)
         await q.edit_message_text("Asosiy menyu:", reply_markup=home_menu(context))
     elif data == "create":
-        context.user_data.clear()
+        clear_user_state(context)
         await q.edit_message_text(tr(context, "pick_kind"), reply_markup=kinds_menu(context))
     elif data == "no_idea":
         await q.edit_message_text(
@@ -265,7 +276,7 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if key not in TEMPLATES:
             return
         title, base = TEMPLATES[key]
-        context.user_data.clear()
+        clear_user_state(context)
         context.user_data["kind"] = key if key in KINDS else "custom"
         context.user_data["template_description"] = base
         context.user_data["waiting"] = True
@@ -294,7 +305,7 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
         except (ValueError, IndexError, KeyError, TypeError):
             await q.edit_message_text("Loyiha topilmadi. AI bo‘limidan qayta tanlang.", reply_markup=menu(context))
             return
-        context.user_data.clear()
+        clear_user_state(context)
         context.user_data["ai_project_index"] = index
         context.user_data["waiting_ai"] = True
         context.user_data["ai_history"] = []
@@ -496,12 +507,12 @@ async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if context.user_data.get("waiting_ai"):
         request = (update.effective_message.text or "").strip()
         if request == "❌ Bekor qilish":
-            context.user_data.clear()
+            clear_user_state(context)
             await update.effective_message.reply_text("AI suhbat bekor qilindi.", reply_markup=ReplyKeyboardRemove())
             await update.effective_message.reply_text("Asosiy menyu:", reply_markup=menu(context))
             return
         if request == "🏠 Menyu":
-            context.user_data.clear()
+            clear_user_state(context)
             await update.effective_message.reply_text("Asosiy menyu:", reply_markup=ReplyKeyboardRemove())
             await update.effective_message.reply_text("Kerakli bo‘limni tanlang:", reply_markup=menu(context))
             return
@@ -524,7 +535,7 @@ async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         index = context.user_data.get("ai_project_index", -1)
         saved = context.bot_data.get("saved_bots", {}).get(str(update.effective_user.id), [])
         if not isinstance(index, int) or index < 0 or index >= len(saved) or not saved[index].get("files"):
-            context.user_data.clear()
+            clear_user_state(context)
             await update.effective_message.reply_text("Loyiha topilmadi. /start orqali AI bo‘limini qayta oching.", reply_markup=menu(context))
             return
         history = context.user_data.setdefault("ai_history", [])
@@ -638,7 +649,7 @@ async def webapp_data(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await message.reply_text("Shablon topilmadi. Ilovani qayta oching.", reply_markup=menu(context))
             return
         title, base = TEMPLATES[key]
-        context.user_data.clear()
+        clear_user_state(context)
         context.user_data["kind"] = "custom"
         context.user_data["template_description"] = base
         context.user_data["waiting"] = True
