@@ -477,7 +477,7 @@ async def cancel(message: Message):
     await message.answer("Jarayon bekor qilindi.", reply_markup=main_menu())
 
 async def main():
-    global cipher, manager
+    global cipher, manager, FERNET_KEY
     if not TOKEN:
         raise RuntimeError("TELEGRAM_BOT_TOKEN environment variable kerak")
     if not FERNET_KEY:
