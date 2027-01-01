@@ -3,6 +3,7 @@ import ast
 import asyncio
 import hashlib
 import hmac
+import html
 import time
 from urllib.parse import parse_qsl
 from aiohttp import web
@@ -608,17 +609,19 @@ def oauth_state_decode(state, provider):
             raise ValueError()
         nonce = payload.get("n", "")
         used = request_nonce_cache
+        now = int(time.time())
+        for old_nonce, expiry in list(used.items()):
+            if expiry < now:
+                used.pop(old_nonce, None)
         if not nonce or nonce in used:
             raise ValueError()
-        used.add(nonce)
-        if len(used) > 5000:
-            used.clear()
+        used[nonce] = int(payload["e"])
         return str(int(payload["u"]))
     except Exception:
         raise web.HTTPBadRequest(text="OAuth state noto‘g‘ri yoki muddati tugagan.")
 
 
-request_nonce_cache = set()
+request_nonce_cache = {}
 
 
 async def api_oauth_start(request):
@@ -685,7 +688,7 @@ async def oauth_callback(request):
     links[provider] = linked
     await telegram_app.update_persistence()
     label = "Google" if provider == "google" else "GitHub"
-    safe_name = web.html_escape(linked.get("name") or linked.get("email") or linked.get("username") or label)
+    safe_name = html.escape(linked.get("name") or linked.get("email") or linked.get("username") or label)
     miniapp = "https://xenomaker-miniapp.onrender.com"
     return web.Response(text=f"""<!doctype html><html lang="uz"><meta name="viewport" content="width=device-width,initial-scale=1"><title>XenoMaker</title><body style="font-family:Arial,sans-serif;background:#f7f7f8;color:#17171a;display:grid;place-items:center;min-height:90vh;padding:20px"><main style="max-width:420px;background:white;border:1px solid #e5e5e8;border-radius:20px;padding:26px;text-align:center"><h2>{label} ulandi</h2><p>{safe_name} akkaunti XenoMaker’ga bog‘landi.</p><a href="{miniapp}" style="display:inline-block;padding:13px 20px;background:#3978e8;color:white;text-decoration:none;border-radius:12px">XenoMaker’ga qaytish</a></main></body></html>""", content_type="text/html")
 
