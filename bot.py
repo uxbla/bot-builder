@@ -81,13 +81,19 @@ def get_lang(context):
     return context.user_data.get("_language", "uz")
 
 
+def clear_user_state(context):
+    language = get_lang(context)
+    context.user_data.clear()
+    context.user_data["_language"] = language
+
+
 def tr(context, key, **values):
     lang = get_lang(context)
     template = TEXT.get(lang, TEXT["uz"]).get(key, TEXT["uz"].get(key, key))
     return template.format(**values)
 
 
-def language_menu():
+def language_menu(context):
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("O‘zbekcha", callback_data="lang:uz")],
         [InlineKeyboardButton("Русский", callback_data="lang:ru")],
