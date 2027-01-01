@@ -92,7 +92,7 @@ EXTRA_TEXT = {
         "main_menu": "Asosiy menyu:", "ai_started": "AI suhbat boshlandi. Xabar yozishingiz mumkin.",
         "generating": "Bot loyihasi tayyorlanmoqda...", "ready": "Tayyor. Yana bot yaratish uchun /create yuboring.",
         "not_found": "Loyiha topilmadi. Qayta urinib ko‘ring.", "ai_working": "AI loyihani tahlil qilib, yaxshilayapti...",
-        "language_prompt": "Tilni tanlang:"
+        "language_prompt": "Tilni tanlang:", "ai_cancel_btn": "Bekor qilish", "ai_menu_btn": "Menyu", "ai_zip_btn": "ZIP faylni olish", "ai_placeholder": "AIga topshiriq yozing..."
     },
     "ru": {
         "help_text": "/start — главное меню\n/create — создать бота\n/bots — мои боты\n/templates — шаблоны\n/ai — ИИ-мастерская\n/language — сменить язык\n/cancel — отмена\n/help — помощь\n\nНе отправляйте секретные токены и пароли в чат.",
@@ -107,7 +107,7 @@ EXTRA_TEXT = {
         "main_menu": "Главное меню:", "ai_started": "ИИ-чат начат. Напишите сообщение.",
         "generating": "Готовим проект бота...", "ready": "Готово. Отправьте /create, чтобы создать ещё одного бота.",
         "not_found": "Проект не найден. Попробуйте ещё раз.", "ai_working": "ИИ анализирует и улучшает проект...",
-        "language_prompt": "Выберите язык:"
+        "language_prompt": "Выберите язык:", "ai_cancel_btn": "Отмена", "ai_menu_btn": "Меню", "ai_zip_btn": "Скачать ZIP", "ai_placeholder": "Опишите задачу для ИИ..."
     },
     "en": {
         "help_text": "/start — main menu\n/create — create a bot\n/bots — my bots\n/templates — templates\n/ai — AI workshop\n/language — change language\n/cancel — cancel\n/help — help\n\nNever send secret tokens or passwords in chat.",
@@ -122,7 +122,7 @@ EXTRA_TEXT = {
         "main_menu": "Main menu:", "ai_started": "AI chat started. You can send a message.",
         "generating": "Preparing your bot project...", "ready": "Done. Send /create to make another bot.",
         "not_found": "Project not found. Please try again.", "ai_working": "AI is reviewing and improving the project...",
-        "language_prompt": "Choose your language:"
+        "language_prompt": "Choose your language:", "ai_cancel_btn": "Cancel", "ai_menu_btn": "Menu", "ai_zip_btn": "Get ZIP file", "ai_placeholder": "Describe a task for AI..."
     }
 }
 for _language, _values in EXTRA_TEXT.items():
@@ -225,7 +225,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.effective_message.reply_text("/start — bosh menyu\n/refresh — menyuni yangilash\n/create — bot yaratish\n/bots — mening botlarim\n/ai — AI ustaxonasi\n/templates — tayyor shablonlar\n/cancel — bekor qilish\n/help — yordam\n\nMaxfiy token yoki parolni chatga yubormang.", reply_markup=ai_controls() if context.user_data.get("waiting_ai") else menu(context))
+    await update.effective_message.reply_text("/start — bosh menyu\n/refresh — menyuni yangilash\n/create — bot yaratish\n/bots — mening botlarim\n/ai — AI ustaxonasi\n/templates — tayyor shablonlar\n/cancel — bekor qilish\n/help — yordam\n\nMaxfiy token yoki parolni chatga yubormang.", reply_markup=ai_controls(context) if context.user_data.get("waiting_ai") else menu(context))
 
 
 async def refresh(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -256,7 +256,7 @@ async def ai_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def templates_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    rows = [[InlineKeyboardButton("{}. {}".format(i, item[0]), callback_data="tpl:{}".format(key))] for i, (key, item) in enumerate(TEMPLATES.items(), 1)]
+    rows = [[InlineKeyboardButton("{}. {}".format(i, tr(context, key) if key in ("music", "movies", "friends", "shop") else item[0]), callback_data="tpl:{}".format(key))] for i, (key, item) in enumerate(TEMPLATES.items(), 1)]
     await update.effective_message.reply_text(tr(context, "template_choose"), reply_markup=InlineKeyboardMarkup(rows))
 
 
@@ -298,7 +298,7 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await q.answer()
     data = q.data or ""
     if data == "language":
-        await q.edit_message_text("Choose your language / Выберите язык / Tilni tanlang:", reply_markup=language_menu())
+        await q.edit_message_text(tr(context, "language_prompt"), reply_markup=language_menu())
     elif data.startswith("lang:"):
         lang = data.split(":", 1)[1]
         if lang not in LANGS:
@@ -390,7 +390,7 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not saved:
             await q.edit_message_text("📂 Hozircha saqlangan botlaringiz yo‘q.\n\nBot yaratganingizdan keyin u shu yerda ko‘rinadi.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🤖 Bot yaratish", callback_data="create")], [InlineKeyboardButton("⬅️ Menyu", callback_data="home")]]))
         else:
-            lines = ["📂 Mening botlarim", ""]
+            lines = [tr(context, "bots_title"), ""]
             for i, item in enumerate(saved[-20:], 1):
                 lines.append(f"{i}. {item['name']}\n   {item['summary']}")
             await q.edit_message_text("\n".join(lines), reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🤖 Yana bot yaratish", callback_data="create")], [InlineKeyboardButton("⬅️ Menyu", callback_data="home")]]))
@@ -552,30 +552,30 @@ def zip_project(project):
     out.seek(0)
     return out
 
-def ai_controls():
+def ai_controls(context):
     return ReplyKeyboardMarkup(
-        [[KeyboardButton("📦 ZIP faylni olish"), KeyboardButton("🏠 Menyu")],
-         [KeyboardButton("❌ Bekor qilish"), KeyboardButton("/refresh")],
+        [[KeyboardButton(tr(context, "ai_zip_btn")), KeyboardButton(tr(context, "ai_menu_btn"))],
+         [KeyboardButton(tr(context, "ai_cancel_btn")), KeyboardButton("/refresh")],
          [KeyboardButton("/start"), KeyboardButton("/help")]],
         resize_keyboard=True,
         is_persistent=True,
-        input_field_placeholder="AIga topshiriq yozing...",
+        input_field_placeholder=tr(context, "ai_placeholder"),
     )
 
 async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if context.user_data.get("waiting_ai"):
         request = (update.effective_message.text or "").strip()
-        if request == "❌ Bekor qilish":
+        if request in (tr(context, "ai_cancel_btn"), "❌ Bekor qilish"):
             clear_user_state(context)
             await update.effective_message.reply_text("AI suhbat bekor qilindi.", reply_markup=ReplyKeyboardRemove())
             await update.effective_message.reply_text(tr(context, "main_menu"), reply_markup=menu(context))
             return
-        if request == "🏠 Menyu":
+        if request in (tr(context, "ai_menu_btn"), "🏠 Menyu"):
             clear_user_state(context)
             await update.effective_message.reply_text("Asosiy menyu:", reply_markup=ReplyKeyboardRemove())
             await update.effective_message.reply_text(tr(context, "choose_section"), reply_markup=menu(context))
             return
-        if request == "📦 ZIP faylni olish":
+        if request in (tr(context, "ai_zip_btn"), "📦 ZIP faylni olish"):
             index = context.user_data.get("ai_project_index", -1)
             saved = context.bot_data.get("saved_bots", {}).get(str(update.effective_user.id), [])
             if isinstance(index, int) and 0 <= index < len(saved) and saved[index].get("files"):
