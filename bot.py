@@ -9,6 +9,8 @@ import re
 from datetime import datetime, timezone
 
 import aiosqlite
+import aiohttp
+from urllib.parse import quote
 from aiohttp import web
 from cryptography.fernet import Fernet, InvalidToken
 from aiogram import Bot, Dispatcher, F
@@ -1237,20 +1239,21 @@ button,input{font:inherit}button{cursor:pointer}.top{max-width:1050px;margin:aut
 <script>
 const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();const botId=Number(new URLSearchParams(location.search).get('bot_id'));
 const content=document.getElementById('content'),features=document.getElementById('features'),search=document.getElementById('search'),audio=document.getElementById('audio'),progress=document.getElementById('progress');
-let state={items:[],liked:[],tab:'home',queue:[],current:-1,blobUrl:null};
+let state={items:[],archiveItems:[],liked:[],tab:'home',queue:[],current:-1,blobUrl:null};
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function fmt(n){if(!Number.isFinite(n))return '0:00';return Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0');}
 async function api(action,extra={}){const r=await fetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bot_id:botId,init_data:tg?.initData||'',action,...extra})});const d=await r.json();if(!r.ok)throw Error(d.error||'So‘rov bajarilmadi');return d;}
-function visibleItems(){const q=search.value.trim().toLocaleLowerCase();let list=state.items.filter(x=>x.has_audio&&(x.title+' '+x.description).toLocaleLowerCase().includes(q));if(state.tab!=='home')list=list.filter(x=>state.liked.includes(x.item_id));return list;}
+async function loadArchive(query=''){try{const r=await fetch('/api/music/catalog',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bot_id:botId,init_data:tg?.initData||'',query})});const d=await r.json();if(!r.ok)throw Error(d.error||'Ochiq katalog yuklanmadi');state.archiveItems=(d.items||[]).map((x,i)=>({...x,item_id:-(i+1),has_audio:true,archive:true}));draw();}catch(e){state.archiveItems=[];draw();if(query)tg?.showAlert(e.message);}}
+function visibleItems(){const q=search.value.trim().toLocaleLowerCase();let list=[...state.items,...(state.archiveItems||[])].filter(x=>x.has_audio&&(x.title+' '+x.description).toLocaleLowerCase().includes(q));if(state.tab!=='home')list=list.filter(x=>!x.archive&&state.liked.includes(x.item_id));return list;}
 function draw(){const list=visibleItems();document.getElementById('trackCount').textContent=list.length+' ta trek';document.getElementById('featureTitle').textContent=state.tab==='home'?'Kayfiyatingizga mos':'Sizning tanlovingiz';document.getElementById('listTitle').textContent=state.tab==='home'?'Barcha treklar':'Sevimli treklar';features.innerHTML='';
 const groups=[['Yangi qo‘shiqlar','Yangi qo‘shilgan treklar','a'],['Sevimli ohanglar','Siz saqlagan musiqalar','b'],['Musiqa olami','Turli ijrochilar va janrlar','c'],['Sizning kutubxonangiz','Shaxsiy tanlovingiz','d']];
 groups.forEach((g,i)=>{const el=document.createElement('div');el.className='feature';el.innerHTML='<div class="art '+g[2]+'">'+['♫','♥','◉','▤'][i]+'</div><div><strong>'+g[0]+'</strong><small>'+g[1]+'</small></div>';if(i===1)el.onclick=()=>setTab('liked');if(i===3)el.onclick=()=>setTab('library');features.append(el);});
-content.innerHTML='';if(!list.length){content.innerHTML='<div class="empty">Hozircha trek topilmadi. Admin audio qo‘shganidan keyin shu yerda ko‘rinadi.</div>';return;}
-list.forEach((x,i)=>{const el=document.createElement('div');el.className='track';el.innerHTML='<div class="num">'+String(i+1).padStart(2,'0')+'</div><div class="track-art">'+['♫','◈','♪','♬'][i%4]+'</div><div class="track-info"><b>'+esc(x.title)+'</b><small>'+esc(x.description||'Noma’lum ijrochi')+'</small></div><div class="track-actions"><button class="icon-btn" data-like="'+x.item_id+'" aria-label="Sevimliga qo‘shish">'+(state.liked.includes(x.item_id)?'♥':'♡')+'</button><button class="icon-btn" data-play="'+x.item_id+'" aria-label="Tinglash">▶</button></div>';content.append(el);});
+content.innerHTML='';if(!list.length){content.innerHTML='<div class="empty">Hozircha trek topilmadi. Qidiruvni o‘zgartiring yoki keyinroq urinib ko‘ring.</div>';return;}
+list.forEach((x,i)=>{const el=document.createElement('div');el.className='track';el.innerHTML='<div class="num">'+String(i+1).padStart(2,'0')+'</div><div class="track-art">'+['♫','◈','♪','♬'][i%4]+'</div><div class="track-info"><b>'+esc(x.title)+'</b><small>'+esc(x.description||'Noma’lum ijrochi')+(x.archive?' · Internet Archive':'')+'</small></div><div class="track-actions">'+(x.archive?'':'<button class="icon-btn" data-like="'+x.item_id+'" aria-label="Sevimliga qo‘shish">'+(state.liked.includes(x.item_id)?'♥':'♡')+'</button>')+'<button class="icon-btn" data-play="'+x.item_id+'" aria-label="Tinglash">▶</button></div>';content.append(el);});
 content.querySelectorAll('[data-play]').forEach(b=>b.onclick=()=>play(Number(b.dataset.play)));content.querySelectorAll('[data-like]').forEach(b=>b.onclick=async()=>{try{const d=await api('like',{item_id:Number(b.dataset.like)});state.liked=d.liked?[...new Set([...state.liked,Number(b.dataset.like)])]:state.liked.filter(v=>v!==Number(b.dataset.like));draw();}catch(e){tg?.showAlert(e.message);}});
 }
 function setTab(tab){state.tab=tab;document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));draw();}
-async function play(id){const item=state.items.find(x=>x.item_id===id&&x.has_audio);if(!item)return;state.queue=visibleItems();state.current=state.queue.findIndex(x=>x.item_id===id);document.getElementById('playingTitle').textContent=item.title;document.getElementById('playingArtist').textContent=item.description||'XenoMaker Music';try{const r=await fetch('/api/music/stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bot_id:botId,item_id:id,init_data:tg?.initData||''})});if(!r.ok){const d=await r.json();throw Error(d.error||'Audio yuklanmadi');}const blob=await r.blob();if(state.blobUrl)URL.revokeObjectURL(state.blobUrl);state.blobUrl=URL.createObjectURL(blob);audio.src=state.blobUrl;await audio.play();document.getElementById('playBtn').textContent='Ⅱ';}catch(e){tg?.showAlert(e.message);}}
+async function play(id){const item=[...state.items,...(state.archiveItems||[])].find(x=>x.item_id===id&&x.has_audio);if(!item)return;state.queue=visibleItems();state.current=state.queue.findIndex(x=>x.item_id===id);document.getElementById('playingTitle').textContent=item.title;document.getElementById('playingArtist').textContent=item.description||'XenoMaker Music';try{if(item.archive){if(state.blobUrl){URL.revokeObjectURL(state.blobUrl);state.blobUrl=null;}audio.src=item.source_url;audio.load();}else{const r=await fetch('/api/music/stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bot_id:botId,item_id:id,init_data:tg?.initData||''})});if(!r.ok){const d=await r.json();throw Error(d.error||'Audio yuklanmadi');}const blob=await r.blob();if(state.blobUrl)URL.revokeObjectURL(state.blobUrl);state.blobUrl=URL.createObjectURL(blob);audio.src=state.blobUrl;}await audio.play();document.getElementById('playBtn').textContent='Ⅱ';}catch(e){tg?.showAlert('Trek ijro etilmadi: '+e.message);}}
 function next(step){if(!state.queue.length)return;const i=(state.current+step+state.queue.length)%state.queue.length;play(state.queue[i].item_id);}
 document.getElementById('heroPlay').onclick=()=>{const list=visibleItems();if(list.length)play(list[0].item_id);else tg?.showAlert('Hozircha tinglash uchun trek yo‘q.');};
 document.getElementById('playBtn').onclick=()=>{if(audio.paused){audio.play().then(()=>document.getElementById('playBtn').textContent='Ⅱ').catch(()=>{});}else{audio.pause();document.getElementById('playBtn').textContent='▶';}};
@@ -1259,8 +1262,8 @@ document.getElementById('volume').oninput=e=>audio.volume=Number(e.target.value)
 audio.addEventListener('timeupdate',()=>{progress.value=audio.duration?audio.currentTime/audio.duration*100:0;document.getElementById('elapsed').textContent=fmt(audio.currentTime);document.getElementById('duration').textContent=fmt(audio.duration);});
 progress.oninput=()=>{if(audio.duration)audio.currentTime=Number(progress.value)/100*audio.duration;};
 audio.addEventListener('ended',()=>next(1));audio.addEventListener('play',()=>document.getElementById('playBtn').textContent='Ⅱ');audio.addEventListener('pause',()=>document.getElementById('playBtn').textContent='▶');
-document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));search.addEventListener('input',draw);
-(async()=>{try{if(!botId)throw Error('Bot identifikatori topilmadi');const d=await api('get');state={...state,...d};state.items=state.items.filter(x=>x.has_audio);document.getElementById('trackCount').textContent=state.items.length+' ta trek';draw();}catch(e){content.innerHTML='<div class="empty">'+esc(e.message)+'</div>';}})();
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));let archiveTimer=null;search.addEventListener('input',()=>{draw();clearTimeout(archiveTimer);archiveTimer=setTimeout(()=>loadArchive(search.value.trim()),450);});
+(async()=>{try{if(!botId)throw Error('Bot identifikatori topilmadi');const d=await api('get');state={...state,...d};state.items=state.items.filter(x=>x.has_audio);document.getElementById('trackCount').textContent=state.items.length+' ta trek';draw();await loadArchive('');}catch(e){content.innerHTML='<div class="empty">'+esc(e.message)+'</div>';}})();
 </script></body></html>"""
 
 
@@ -1362,6 +1365,99 @@ async def music_stream(request):
         if temp_bot is not None:
             await temp_bot.session.close()
 
+
+async def music_catalog(request):
+    """Search Internet Archive for audio with permissive Creative Commons or CC0 licences."""
+    try:
+        payload = await request.json()
+        bot_id = int(payload.get("bot_id", 0))
+        cur = await db.execute("SELECT token_enc,kind,active FROM bots WHERE bot_id=?", (bot_id,))
+        bot_row = await cur.fetchone()
+        if not bot_row or bot_row[1] != "music" or not bot_row[2]:
+            return web.json_response({"error": "Musiqa boti faol emas."}, status=404)
+        user = validate_miniapp_data(str(payload.get("init_data", "")), decrypt_token(bot_row[0]))
+        if not user or not user.get("id"):
+            return web.json_response({"error": "Telegram sessiyasi tasdiqlanmadi. Mini Appni bot ichidan oching."}, status=401)
+
+        term = re.sub(r"[^\\w\\sʻ’'-]", " ", str(payload.get("query", "")), flags=re.UNICODE)
+        term = " ".join(term.split())[:80]
+        query = "mediatype:audio AND licenseurl:*creativecommons.org*"
+        if term:
+            query += ' AND title:("' + term.replace('"', "") + '")'
+
+        timeout = aiohttp.ClientTimeout(total=24)
+        async with aiohttp.ClientSession(timeout=timeout, headers={"User-Agent": "XenoMakerMusic/1.0 (open audio catalogue)"}) as session:
+            params = [
+                ("q", query), ("fl[]", "identifier"), ("fl[]", "title"),
+                ("fl[]", "creator"), ("fl[]", "licenseurl"),
+                ("rows", "24"), ("page", "1"), ("output", "json"),
+                ("sort[]", "downloads desc")
+            ]
+            async with session.get("https://archive.org/advancedsearch.php", params=params) as response:
+                if response.status != 200:
+                    return web.json_response({"error": "Ochiq musiqa katalogi vaqtincha javob bermayapti."}, status=502)
+                search_data = await response.json(content_type=None)
+
+            docs = search_data.get("response", {}).get("docs", [])
+            semaphore = asyncio.Semaphore(6)
+
+            async def resolve_track(doc):
+                license_url = str(doc.get("licenseurl") or "")
+                lower_license = license_url.lower()
+                allowed = (
+                    "creativecommons.org/publicdomain/zero/" in lower_license
+                    or "creativecommons.org/licenses/by/" in lower_license
+                    or "creativecommons.org/licenses/by-sa/" in lower_license
+                )
+                if not allowed or "/by-nc" in lower_license or "/by-nd" in lower_license:
+                    return None
+                identifier = str(doc.get("identifier") or "")
+                if not identifier:
+                    return None
+                async with semaphore:
+                    async with session.get("https://archive.org/metadata/" + quote(identifier, safe="")) as meta_response:
+                        if meta_response.status != 200:
+                            return None
+                        metadata = await meta_response.json(content_type=None)
+                files = metadata.get("files", [])
+                candidates = []
+                for file_info in files:
+                    filename = str(file_info.get("name") or "")
+                    ext = filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
+                    if ext not in ("mp3", "ogg", "opus", "m4a", "wav") or file_info.get("private"):
+                        continue
+                    try:
+                        size = int(file_info.get("size") or 0)
+                    except (TypeError, ValueError):
+                        size = 0
+                    if size and size > 80 * 1024 * 1024:
+                        continue
+                    candidates.append((0 if ext == "mp3" else 1, filename))
+                if not candidates:
+                    return None
+                candidates.sort()
+                filename = candidates[0][1]
+                creator = doc.get("creator") or "Noma’lum ijrochi"
+                if isinstance(creator, list):
+                    creator = ", ".join(str(x) for x in creator[:2])
+                return {
+                    "title": str(doc.get("title") or identifier)[:180],
+                    "description": str(creator)[:180],
+                    "source_url": "https://archive.org/download/" + quote(identifier, safe="") + "/" + quote(filename, safe=""),
+                    "source_link": "https://archive.org/details/" + quote(identifier, safe=""),
+                    "license": license_url
+                }
+
+            resolved = await asyncio.gather(*(resolve_track(doc) for doc in docs), return_exceptions=True)
+            items = [item for item in resolved if isinstance(item, dict)]
+            return web.json_response({"items": items, "source": "Internet Archive", "count": len(items)})
+    except (aiohttp.ClientError, asyncio.TimeoutError):
+        return web.json_response({"error": "Ochiq musiqa katalogiga ulanishda xatolik."}, status=502)
+    except Exception:
+        log.exception("Ochiq musiqa katalogi xatosi")
+        return web.json_response({"error": "Musiqa katalogini yuklashda server xatosi."}, status=500)
+
+
 async def miniapp_api(request):
     try:
         payload = await request.json()
@@ -1461,6 +1557,7 @@ async def main():
     app.router.add_get("/music", music_page)
     app.router.add_post("/api/miniapp", miniapp_api)
     app.router.add_post("/api/music/stream", music_stream)
+    app.router.add_post("/api/music/catalog", music_catalog)
     app.router.add_get("/healthz", health)
     runner = web.AppRunner(app)
     await runner.setup()
