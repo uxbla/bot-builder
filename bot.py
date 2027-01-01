@@ -30,6 +30,102 @@ TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
 GEMINI_KEY = os.getenv("GEMINI_KEY", "")
 MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 KINDS = {"music": "Musiqa bot", "movies": "Kino bot", "friends": "Qiziqishlar bo‘yicha do‘st topish bot", "shop": "Onlayn do‘kon bot"}
+LANGS = {"uz": "O‘zbekcha", "ru": "Русский", "en": "English"}
+TEXT = {
+    "uz": {
+        "choose_lang": "Tilni tanlang:", "welcome": "XenoMaker — Telegram bot yaratish studiyasi.\\n\\nBu yerning o‘zida bot turini tanlang, vazifasini yozing va AI yordamida loyiha yarating.",
+        "create": "Bot yaratish", "bots": "Mening botlarim", "templates": "Shablonlar", "ai": "AI ustaxona",
+        "new_bot": "Yangi bot yaratish", "my_bots": "Mening botlarim", "ready_templates": "Tayyor shablonlar", "help": "Yordam", "menu": "Menyu",
+        "pick_kind": "Qaysi turdagi bot kerak?", "pick_template": "Tayyor shablondan birini tanlang:",
+        "music": "Musiqa bot", "movies": "Kino bot", "friends": "Do‘st topish bot", "shop": "Onlayn do‘kon bot",
+        "selected": "Tanlandi: {title}.\\n\\nQo‘shimcha talablaringizni yozing. Shablonni o‘zgartirmasdan yaratish uchun: ‘Shu holicha yarat’ deb yuboring.",
+        "empty_bots": "Hozircha saqlangan loyihalaringiz yo‘q.", "no_project": "Avval bot loyihasini yarating. Keyin AI ustaxonasida uni takomillashtirasiz.",
+        "cancelled": "Jarayon bekor qilindi.", "choose_section": "Bo‘limni tanlang yoki /start yuboring.",
+        "too_short": "Iltimos, vazifani batafsilroq yozing.", "too_long": "Matn 3000 belgidan oshmasin.",
+        "generating": "Bot loyihasi tayyorlanmoqda...", "ready": "Tayyor. Yana bot yaratish uchun /create yuboring.",
+        "token_warn": "Maxfiy token yoki parolni chatga yubormang.",
+        "lang_changed": "Til o‘zgartirildi.", "language": "Til"
+    },
+    "ru": {
+        "choose_lang": "Выберите язык:", "welcome": "XenoMaker — студия создания Telegram-ботов.\\n\\nВыберите тип бота, опишите его задачи и создайте проект с помощью ИИ.",
+        "create": "Создать бота", "bots": "Мои боты", "templates": "Шаблоны", "ai": "ИИ-мастерская",
+        "new_bot": "Создать нового бота", "my_bots": "Мои боты", "ready_templates": "Готовые шаблоны", "help": "Помощь", "menu": "Меню",
+        "pick_kind": "Какой тип бота вам нужен?", "pick_template": "Выберите готовый шаблон:",
+        "music": "Музыкальный бот", "movies": "Кино-бот", "friends": "Поиск друзей по интересам", "shop": "Интернет-магазин",
+        "selected": "Выбрано: {title}.\\n\\nОпишите дополнительные требования. Чтобы создать без изменений, отправьте: «Создать как есть».",
+        "empty_bots": "У вас пока нет сохранённых проектов.", "no_project": "Сначала создайте проект бота. Затем сможете улучшить его в ИИ-мастерской.",
+        "cancelled": "Действие отменено.", "choose_section": "Выберите раздел или отправьте /start.",
+        "too_short": "Пожалуйста, опишите задачу подробнее.", "too_long": "Текст не должен превышать 3000 символов.",
+        "generating": "Готовим проект бота...", "ready": "Готово. Чтобы создать ещё одного бота, отправьте /create.",
+        "token_warn": "Не отправляйте секретные токены и пароли в чат.",
+        "lang_changed": "Язык изменён.", "language": "Язык"
+    },
+    "en": {
+        "choose_lang": "Choose your language:", "welcome": "XenoMaker — a Telegram bot creation studio.\\n\\nChoose a bot type, describe what it should do, and let AI prepare the project.",
+        "create": "Create bot", "bots": "My bots", "templates": "Templates", "ai": "AI workshop",
+        "new_bot": "Create a new bot", "my_bots": "My bots", "ready_templates": "Ready-made templates", "help": "Help", "menu": "Menu",
+        "pick_kind": "What type of bot do you need?", "pick_template": "Choose a ready-made template:",
+        "music": "Music bot", "movies": "Movie bot", "friends": "Find friends by interests", "shop": "Online shop bot",
+        "selected": "Selected: {title}.\\n\\nDescribe any extra requirements. To create it unchanged, send: “Create as is”.",
+        "empty_bots": "You don't have any saved projects yet.", "no_project": "Create a bot project first. Then you can improve it in the AI workshop.",
+        "cancelled": "The process was cancelled.", "choose_section": "Choose a section or send /start.",
+        "too_short": "Please describe the task in more detail.", "too_long": "The text must not exceed 3,000 characters.",
+        "generating": "Preparing your bot project...", "ready": "Done. Send /create to make another bot.",
+        "token_warn": "Never send secret tokens or passwords in the chat.",
+        "lang_changed": "Language updated.", "language": "Language"
+    }
+}
+
+
+def get_lang(context):
+    return context.bot_data.setdefault("user_languages", {}).get(str(context._user_id or ""), "uz")
+
+
+def tr(context, key, **values):
+    lang = get_lang(context)
+    template = TEXT.get(lang, TEXT["uz"]).get(key, TEXT["uz"].get(key, key))
+    return template.format(**values)
+
+
+def language_menu():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("O‘zbekcha", callback_data="lang:uz")],
+        [InlineKeyboardButton("Русский", callback_data="lang:ru")],
+        [InlineKeyboardButton("English", callback_data="lang:en")],
+    ])
+
+
+def menu(context):
+    return ReplyKeyboardMarkup(
+        [[KeyboardButton(tr(context, "create")), KeyboardButton(tr(context, "bots"))],
+         [KeyboardButton(tr(context, "templates")), KeyboardButton(tr(context, "ai"))],
+         [KeyboardButton(tr(context, "language") + " / Language", callback_data=None)]],
+        resize_keyboard=True, is_persistent=True,
+        input_field_placeholder=tr(context, "choose_section")
+    )
+
+
+def kinds_menu(context):
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton(tr(context, "music"), callback_data="tpl:music")],
+        [InlineKeyboardButton(tr(context, "movies"), callback_data="tpl:movies")],
+        [InlineKeyboardButton(tr(context, "friends"), callback_data="tpl:friends")],
+        [InlineKeyboardButton(tr(context, "shop"), callback_data="tpl:shop")],
+        [InlineKeyboardButton(tr(context, "menu"), callback_data="home")],
+    ])
+
+
+def home_menu(context):
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton(tr(context, "new_bot"), callback_data="create")],
+        [InlineKeyboardButton(tr(context, "my_bots"), callback_data="my_bots")],
+        [InlineKeyboardButton(tr(context, "ready_templates"), callback_data="templates")],
+        [InlineKeyboardButton(tr(context, "ai"), callback_data="ai")],
+        [InlineKeyboardButton(tr(context, "language"), callback_data="language")],
+        [InlineKeyboardButton(tr(context, "help"), callback_data="guide")],
+    ])
+
+
 TEMPLATES = {
     "music": ("Musiqa bot", "Faqat bot egasi yuklagan yoki tarqatish huquqiga ega bo‘lgan audio fayllar katalogi, qidiruv va admin boshqaruvi. Ruxsatsiz tarqatish bo‘lmasin."),
     "movies": ("Kino bot", "Faqat litsenziyalangan yoki huquq egasi ruxsat bergan video va havolalar katalogi, janrlar, qidiruv va admin boshqaruvi. Ruxsatsiz nusxalarni tarqatmasin."),
@@ -46,35 +142,6 @@ TEMPLATES = {
     "ai_chat": ("AI suhbat bot", "Gemini API orqali foydalanuvchi bilan suhbatlashadigan, maxfiy kalitni environment variable orqali oladigan bot."),
 }
 
-
-def menu():
-    return ReplyKeyboardMarkup(
-        [[KeyboardButton("Bot yaratish"), KeyboardButton("Mening botlarim")],
-         [KeyboardButton("Shablonlar"), KeyboardButton("AI ustaxona")]],
-        resize_keyboard=True,
-        is_persistent=True,
-        input_field_placeholder="Kerakli bo‘limni tanlang"
-    )
-
-
-def kinds_menu():
-    return InlineKeyboardMarkup([
-        [InlineKeyboardButton("Musiqa bot", callback_data="tpl:music")],
-        [InlineKeyboardButton("Kino bot", callback_data="tpl:movies")],
-        [InlineKeyboardButton("Do‘st topish bot", callback_data="tpl:friends")],
-        [InlineKeyboardButton("Onlayn do‘kon bot", callback_data="tpl:shop")],
-        [InlineKeyboardButton("Menyu", callback_data="home")],
-    ])
-
-
-def home_menu():
-    return InlineKeyboardMarkup([
-        [InlineKeyboardButton("Yangi bot yaratish", callback_data="create")],
-        [InlineKeyboardButton("Mening botlarim", callback_data="my_bots")],
-        [InlineKeyboardButton("Tayyor shablonlar", callback_data="templates")],
-        [InlineKeyboardButton("AI ustaxona", callback_data="ai")],
-        [InlineKeyboardButton("Yordam", callback_data="guide")],
-    ])
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -93,7 +160,7 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def refresh(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear()
     await update.effective_message.reply_text("Menyu yangilandi.", reply_markup=ReplyKeyboardRemove())
-    await update.effective_message.reply_text("XenoMaker bosh menyusi:", reply_markup=menu())
+    await update.effective_message.reply_text("XenoMaker bosh menyusi:", reply_markup=menu(context))
 
 
 async def bots_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -137,7 +204,7 @@ async def set_commands(app):
 
 async def create(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear()
-    await update.effective_message.reply_text("Qaysi turdagi bot kerak?", reply_markup=kinds_menu())
+    await update.effective_message.reply_text("Qaysi turdagi bot kerak?", reply_markup=kinds_menu(context))
 
 async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear()
@@ -145,14 +212,24 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
+    context._user_id = q.from_user.id
     await q.answer()
     data = q.data or ""
-    if data in ("home", "cancel"):
+    if data == "language":
+        await q.edit_message_text("Choose your language / Выберите язык / Tilni tanlang:", reply_markup=language_menu())
+    elif data.startswith("lang:"):
+        lang = data.split(":", 1)[1]
+        if lang not in LANGS:
+            return
+        context.bot_data.setdefault("user_languages", {})[str(q.from_user.id)] = lang
+        await context.application.update_persistence()
+        await q.edit_message_text(TEXT[lang]["lang_changed"] + "\\n\\n" + TEXT[lang]["welcome"], reply_markup=home_menu(context))
+    elif data in ("home", "cancel"):
         context.user_data.clear()
-        await q.edit_message_text("Asosiy menyu:", reply_markup=home_menu())
+        await q.edit_message_text("Asosiy menyu:", reply_markup=home_menu(context))
     elif data == "create":
         context.user_data.clear()
-        await q.edit_message_text("Qaysi turdagi bot kerak?", reply_markup=kinds_menu())
+        await q.edit_message_text(tr(context, "pick_kind"), reply_markup=kinds_menu(context))
     elif data == "no_idea":
         await q.edit_message_text(
             "Muammo emas. Avval Telegram’da @BotFather’ni oching:\n\n"
@@ -167,9 +244,9 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 [InlineKeyboardButton("⬅️ Orqaga", callback_data="create")],
             ]))
     elif data == "templates":
-        rows = [[InlineKeyboardButton(item[0], callback_data=f"tpl:{key}")] for key, item in TEMPLATES.items()]
+        rows = [[InlineKeyboardButton(tr(context, key) if key in ("music", "movies", "friends", "shop") else item[0], callback_data=f"tpl:{key}")] for key, item in TEMPLATES.items()]
         rows.append([InlineKeyboardButton("Menyu", callback_data="home")])
-        await q.edit_message_text("Tayyor shablondan birini tanlang:", reply_markup=InlineKeyboardMarkup(rows))
+        await q.edit_message_text(tr(context, "pick_template"), reply_markup=InlineKeyboardMarkup(rows))
     elif data.startswith("tpl:"):
         key = data.split(":", 1)[1]
         if key not in TEMPLATES:
@@ -429,7 +506,7 @@ async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await update.effective_message.reply_text("O‘zgartirish talabini biroz batafsilroq yozing.")
             return
         if len(request) > 3000:
-            await update.effective_message.reply_text("Matn 3000 belgidan oshmasin.")
+            await update.effective_message.reply_text(tr(context, "too_long"))
             return
         index = context.user_data.get("ai_project_index", -1)
         saved = context.bot_data.get("saved_bots", {}).get(str(update.effective_user.id), [])
@@ -458,14 +535,22 @@ async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await update.effective_message.reply_text("AI suhbat davom etmoqda. Yangi talab yuborishingiz mumkin.", reply_markup=ai_controls())
         return
     if not context.user_data.get("waiting"):
+        context._user_id = update.effective_user.id
         shortcut = (update.effective_message.text or "").strip().lower()
-        if shortcut == "bot yaratish":
+        lang = get_lang(context)
+        shortcuts = {
+            "uz": {"bot yaratish": "create", "mening botlarim": "bots", "shablonlar": "templates", "ai ustaxona": "ai"},
+            "ru": {"создать бота": "create", "мои боты": "bots", "шаблоны": "templates", "ии-мастерская": "ai"},
+            "en": {"create bot": "create", "my bots": "bots", "templates": "templates", "ai workshop": "ai"}
+        }
+        action = shortcuts.get(lang, {}).get(shortcut)
+        if action == "create":
             await create(update, context)
-        elif shortcut == "mening botlarim":
+        elif action == "bots":
             await bots_cmd(update, context)
-        elif shortcut == "shablonlar":
+        elif action == "templates":
             await templates_cmd(update, context)
-        elif shortcut == "ai ustaxona":
+        elif action == "ai":
             await ai_cmd(update, context)
         else:
             await update.effective_message.reply_text("Bo‘limni tanlang yoki /start yuboring.", reply_markup=menu())
@@ -478,13 +563,13 @@ async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         else:
             description = template_description + "\n\nQo‘shimcha talablar: " + description
     if len(description) < 12:
-        await update.effective_message.reply_text("Iltimos, vazifani batafsilroq yozing.")
+        await update.effective_message.reply_text(tr(context, "too_short"))
         return
     if len(description) > 3000:
         await update.effective_message.reply_text("Matn 3000 belgidan oshmasin.")
         return
     context.user_data["waiting"] = False
-    status = await update.effective_message.reply_text("⏳ Bot loyihasi tayyorlanmoqda...")
+    status = await update.effective_message.reply_text(tr(context, "generating"))
     try:
         project = await make_project(context.user_data.get("kind", "other"), "tajriba talab qilinmaydi", description)
         filename = re.sub(r"[^A-Za-z0-9_-]+", "-", str(project.get("project_name", "telegram-bot"))).strip("-")[:40] or "telegram-bot"
@@ -492,7 +577,7 @@ async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         saved_bots.append({"name": str(project.get("project_name", "Bot loyihasi"))[:80], "summary": str(project.get("summary", ""))[:180], "files": project["files"]})
         del saved_bots[:-20]
         await update.effective_message.reply_document(document=zip_project(project), filename=filename + ".zip", caption="✅ " + str(project.get("project_name", "Bot loyihasi")) + " tayyor! README.md faylidagi ko‘rsatmalarni bajaring. Tokenni chatga yubormang.")
-        await status.edit_text("Tayyor. Yana bot yaratish uchun /create yuboring.")
+        await status.edit_text(tr(context, "ready"))
     except httpx.HTTPStatusError as exc:
         log.exception("Gemini HTTP xatosi")
         await status.edit_text("AI xizmatida xatolik: HTTP " + str(exc.response.status_code) + ". API kaliti va modelni tekshiring.")
