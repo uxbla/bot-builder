@@ -251,21 +251,33 @@ async def cmd_bots(message: Message):
                                  [InlineKeyboardButton(text="Boshqarish", callback_data=f"manage:{bot_id}")]
                              ]))
 
-async def cmd_admin(message: Message):
-    if not message.from_user or message.from_user.id not in ADMIN_IDS:
-        await message.answer("Bu bo‘lim faqat platforma administratorlari uchun.")
-        return
+def admin_menu():
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="📊 Umumiy statistika", callback_data="adm:stats"),
+         InlineKeyboardButton(text="🤖 Botlarni boshqarish", callback_data="adm:bots")],
+        [InlineKeyboardButton(text="✉️ Barcha foydalanuvchilarga xabar", callback_data="adm:broadcast")],
+        [InlineKeyboardButton(text="🔄 Yangilash", callback_data="adm:home")]
+    ])
+
+async def send_admin_panel(message: Message):
     users_cur = await db.execute("SELECT COUNT(*) FROM users")
     users_total = (await users_cur.fetchone())[0]
     bots_cur = await db.execute("SELECT COUNT(*), COALESCE(SUM(active),0) FROM bots")
     bots_total, active_total = await bots_cur.fetchone()
     await message.answer(
-        "🛡 XenoMaker admin paneli\n\n"
-        f"Foydalanuvchilar: {users_total}\n"
-        f"Jami botlar: {bots_total}\n"
-        f"Ishlayotgan botlar: {active_total}\n"
-        f"Administrator ID: {message.from_user.id}"
+        "🛡 XENOMAKER | ADMIN PANEL\n\n"
+        f"👥 Foydalanuvchilar: {users_total}\n"
+        f"🤖 Jami botlar: {bots_total}\n"
+        f"🟢 Faol botlar: {active_total}\n\n"
+        "Kerakli bo‘limni tanlang:",
+        reply_markup=admin_menu()
     )
+
+async def cmd_admin(message: Message):
+    if not message.from_user or message.from_user.id not in ADMIN_IDS:
+        await message.answer("Bu bo‘lim faqat platforma administratorlari uchun.")
+        return
+    await send_admin_panel(message)
 
 async def cmd_profile(message: Message):
     cur = await db.execute("SELECT COUNT(*) FROM bots WHERE owner_id=?", (message.from_user.id,))
@@ -356,13 +368,187 @@ async def on_text(message: Message):
                 await message.answer("Admin qo‘shildi.")
             except ValueError:
                 await message.answer("Admin Telegram ID raqamini yuboring.")
+        elif action == "admin_broadcast":
+            if message.from_user.id not in ADMIN_IDS:
+                user_state.pop(message.from_user.id, None)
+                return
+            cur = await db.execute("SELECT user_id FROM users")
+            recipients = await cur.fetchall()
+            sent = 0
+            failed = 0
+            for (target_id,) in recipients:
+                try:
+                    await manager.send_message(target_id, text[:4000])
+                    sent += 1
+                    await asyncio.sleep(0.04)
+                except Exception:
+                    failed += 1
+            user_state.pop(message.from_user.id, None)
+            await message.answer(f"Xabar yuborildi: {sent}\nYetkazilmadi: {failed}", reply_markup=admin_menu())
+        elif action == "admin_bot_broadcast":
+            if message.from_user.id not in ADMIN_IDS:
+                user_state.pop(message.from_user.id, None)
+                return
+            bot_id = int(kind)
+            cur = await db.execute("SELECT user_id FROM bot_users WHERE bot_id=?", (bot_id,))
+            recipients = await cur.fetchall()
+            target = child_bots.get(bot_id)
+            if not target:
+                await message.answer("Bot ishlamayapti. Avval uni qayta yoqing.")
+                return
+            sent = failed = 0
+            for (target_id,) in recipients:
+                try:
+                    await target.send_message(target_id, text[:4000])
+                    sent += 1
+                    await asyncio.sleep(0.04)
+                except Exception:
+                    failed += 1
+            user_state.pop(message.from_user.id, None)
+            await message.answer(f"Bot xabari yuborildi: {sent}\nYetkazilmadi: {failed}", reply_markup=admin_menu())
+        elif action == "admin_greeting":
+            if message.from_user.id not in ADMIN_IDS:
+                user_state.pop(message.from_user.id, None)
+                return
+            bot_id = int(kind)
+            await db.execute("UPDATE bots SET greeting=? WHERE bot_id=?", (text[:1000], bot_id))
+            await db.commit()
+            user_state.pop(message.from_user.id, None)
+            await message.answer("Bot salomlashish matni yangilandi.", reply_markup=admin_menu())
+        elif action == "admin_rename":
+            if message.from_user.id not in ADMIN_IDS:
+                user_state.pop(message.from_user.id, None)
+                return
+            bot_id = int(kind)
+            row = await db.execute("SELECT token_enc FROM bots WHERE bot_id=?", (bot_id,))
+            token_row = await row.fetchone()
+            if not token_row:
+                await message.answer("Bot topilmadi.")
+                return
+            try:
+                target = child_bots.get(bot_id)
+                if not target:
+                    target = Bot(decrypt_token(token_row[0]))
+                await target.set_my_name(name=text[:64])
+                await db.execute("UPDATE bots SET name=? WHERE bot_id=?", (text[:64], bot_id))
+                await db.commit()
+                if bot_id not in child_bots:
+                    await target.session.close()
+                user_state.pop(message.from_user.id, None)
+                await message.answer("Bot nomi yangilandi.", reply_markup=admin_menu())
+            except Exception:
+                log.exception("Admin bot nomini o‘zgartira olmadi")
+                await message.answer("Bot nomini o‘zgartirib bo‘lmadi. Bot API ruxsatini tekshiring.")
         else:
             await message.answer("Kutilayotgan ma’lumot topilmadi.")
 
 async def on_callback(call: CallbackQuery):
     data = call.data or ""
     uid = call.from_user.id
-    if data == "home":
+    if data == "adm:home":
+        if uid in ADMIN_IDS:
+            await send_admin_panel(call.message)
+        else:
+            await call.answer("Ruxsat yo‘q", show_alert=True)
+    elif data == "adm:stats":
+        if uid not in ADMIN_IDS:
+            await call.answer("Ruxsat yo‘q", show_alert=True)
+            return
+        users = await db.execute("SELECT COUNT(*) FROM users")
+        bots = await db.execute("SELECT COUNT(*),COALESCE(SUM(active),0) FROM bots")
+        total_users = (await users.fetchone())[0]
+        total_bots, active_bots = await bots.fetchone()
+        await call.message.answer(f"📊 PLATFORMА STATISTIKASI\n\nFoydalanuvchilar: {total_users}\nBotlar: {total_bots}\nFaol: {active_bots}\nTo‘xtatilgan: {total_bots-active_bots}", reply_markup=admin_menu())
+    elif data == "adm:broadcast":
+        if uid in ADMIN_IDS:
+            user_state[uid] = ("admin_broadcast", None)
+            await call.message.answer("Barcha XenoMaker foydalanuvchilariga yuboriladigan xabarni yozing. Bekor qilish: /cancel")
+        else:
+            await call.answer("Ruxsat yo‘q", show_alert=True)
+    elif data == "adm:bots":
+        if uid not in ADMIN_IDS:
+            await call.answer("Ruxsat yo‘q", show_alert=True)
+            return
+        cur = await db.execute("SELECT bot_id,name,username,active FROM bots ORDER BY created_at DESC")
+        rows = await cur.fetchall()
+        if not rows:
+            await call.message.answer("Hozircha yaratilgan botlar yo‘q.", reply_markup=admin_menu())
+        else:
+            for bid, name, username, active in rows:
+                await call.message.answer(
+                    f"🤖 {name}\n@{username}\nHolat: {'Faol' if active else 'To‘xtatilgan'}",
+                    reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                        [InlineKeyboardButton(text="Boshqarish", callback_data=f"adm:bot:{bid}")]
+                    ])
+                )
+    elif data.startswith("adm:bot:"):
+        if uid not in ADMIN_IDS:
+            await call.answer("Ruxsat yo‘q", show_alert=True)
+            return
+        bid = int(data.rsplit(":", 1)[1])
+        cur = await db.execute("SELECT name,username,active FROM bots WHERE bot_id=?", (bid,))
+        row = await cur.fetchone()
+        if row:
+            await call.message.answer(
+                f"🤖 {row[0]} (@{row[1]})\nHolat: {'Faol' if row[2] else 'To‘xtatilgan'}",
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                    [InlineKeyboardButton(text="📊 Statistika", callback_data=f"adm:bstats:{bid}"),
+                     InlineKeyboardButton(text="✉️ Xabar yuborish", callback_data=f"adm:bbroadcast:{bid}")],
+                    [InlineKeyboardButton(text="✏️ Bot nomini o‘zgartirish", callback_data=f"adm:rename:{bid}")],
+                    [InlineKeyboardButton(text="📝 Salomlashishni o‘zgartirish", callback_data=f"adm:greeting:{bid}")],
+                    [InlineKeyboardButton(text="⏯ Faollikni almashtirish", callback_data=f"adm:toggle:{bid}")],
+                    [InlineKeyboardButton(text="⬅️ Admin panel", callback_data="adm:home")]
+                ])
+            )
+    elif data.startswith("adm:bstats:"):
+        if uid not in ADMIN_IDS:
+            await call.answer("Ruxsat yo‘q", show_alert=True)
+            return
+        bid = int(data.rsplit(":", 1)[1])
+        cur = await db.execute("SELECT name,username,active FROM bots WHERE bot_id=?", (bid,))
+        row = await cur.fetchone()
+        users = await db.execute("SELECT COUNT(*) FROM bot_users WHERE bot_id=?", (bid,))
+        total = (await users.fetchone())[0]
+        if row:
+            await call.message.answer(f"📊 {row[0]} (@{row[1]})\nFoydalanuvchilar: {total}\nHolat: {'Faol' if row[2] else 'To‘xtatilgan'}")
+    elif data.startswith("adm:bbroadcast:"):
+        if uid not in ADMIN_IDS:
+            await call.answer("Ruxsat yo‘q", show_alert=True)
+            return
+        bid = int(data.rsplit(":", 1)[1])
+        user_state[uid] = ("admin_bot_broadcast", str(bid))
+        await call.message.answer("Ushbu bot foydalanuvchilariga yuboriladigan xabarni yozing. Bekor qilish: /cancel")
+    elif data.startswith("adm:greeting:"):
+        if uid not in ADMIN_IDS:
+            await call.answer("Ruxsat yo‘q", show_alert=True)
+            return
+        bid = int(data.rsplit(":", 1)[1])
+        user_state[uid] = ("admin_greeting", str(bid))
+        await call.message.answer("Yangi salomlashish matnini yuboring.")
+    elif data.startswith("adm:rename:"):
+        if uid not in ADMIN_IDS:
+            await call.answer("Ruxsat yo‘q", show_alert=True)
+            return
+        bid = int(data.rsplit(":", 1)[1])
+        user_state[uid] = ("admin_rename", str(bid))
+        await call.message.answer("Botning yangi nomini yozing (64 belgigacha).")
+    elif data.startswith("adm:toggle:"):
+        if uid not in ADMIN_IDS:
+            await call.answer("Ruxsat yo‘q", show_alert=True)
+            return
+        bid = int(data.rsplit(":", 1)[1])
+        cur = await db.execute("SELECT token_enc,active FROM bots WHERE bot_id=?", (bid,))
+        row = await cur.fetchone()
+        if row:
+            active = 0 if row[1] else 1
+            await db.execute("UPDATE bots SET active=? WHERE bot_id=?", (active, bid))
+            await db.commit()
+            if active:
+                await start_child(bid, decrypt_token(row[0]))
+            else:
+                await stop_child(bid)
+            await call.message.answer("Bot qayta yoqildi." if active else "Bot to‘xtatildi.", reply_markup=admin_menu())
+    elif data == "home":
         await call.message.answer("Asosiy menyu", reply_markup=main_menu())
     elif data == "types":
         await call.message.answer("Bot turini tanlang:", reply_markup=type_menu())
