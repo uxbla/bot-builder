@@ -728,7 +728,7 @@ async def managed_bot_created(message: Message):
         return
     kind = state[1] or "shop"
     try:
-        token = await manager.get_managed_bot_token(user_id=owner_id)
+        token = await manager.get_managed_bot_token(user_id=info.id)
         await save_bot(owner_id, info.id, info.username or "", info.first_name, kind, token)
         await start_child(info.id, token)
         user_state.pop(owner_id, None)
