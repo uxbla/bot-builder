@@ -171,7 +171,7 @@ async def bots_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     lines = ["📂 Mening botlarim", ""]
     for i, item in enumerate(saved[-20:], 1):
         lines.append("{}. {}\n   {}".format(i, item.get("name", "Loyiha"), item.get("summary", "")))
-    await update.effective_message.reply_text("\n".join(lines), reply_markup=menu())
+    await update.effective_message.reply_text("\n".join(lines), reply_markup=menu(context))
 
 
 async def ai_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -536,7 +536,7 @@ async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await update.effective_message.reply_text("AI suhbat davom etmoqda. Yangi talab yuborishingiz mumkin.", reply_markup=ai_controls())
         return
     if not context.user_data.get("waiting"):
-        context._user_id = update.effective_user.id
+        context.user_data["_language"] = context.bot_data.setdefault("user_languages", {}).get(str(update.effective_user.id), context.user_data.get("_language", "uz"))
         shortcut = (update.effective_message.text or "").strip().lower()
         lang = get_lang(context)
         shortcuts = {
