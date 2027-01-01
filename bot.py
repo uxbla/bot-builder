@@ -78,7 +78,7 @@ TEXT = {
 
 
 def get_lang(context):
-    return context.bot_data.setdefault("user_languages", {}).get(str(context._user_id or ""), "uz")
+    return context.user_data.get("_language", "uz")
 
 
 def tr(context, key, **values):
@@ -99,7 +99,7 @@ def menu(context):
     return ReplyKeyboardMarkup(
         [[KeyboardButton(tr(context, "create")), KeyboardButton(tr(context, "bots"))],
          [KeyboardButton(tr(context, "templates")), KeyboardButton(tr(context, "ai"))],
-         [KeyboardButton(tr(context, "language") + " / Language", callback_data=None)]],
+         ],
         resize_keyboard=True, is_persistent=True,
         input_field_placeholder=tr(context, "choose_section")
     )
@@ -149,12 +149,12 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.effective_message.reply_text(
         "XenoMaker — Telegram bot yaratish studiyasi.\n\n"
         "Bu yerning o‘zida bot turini tanlang, vazifasini yozing va AI yordamida loyiha yarating.",
-        reply_markup=home_menu()
+        reply_markup=home_menu(context)
     )
 
 
 async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.effective_message.reply_text("/start — bosh menyu\n/refresh — menyuni yangilash\n/create — bot yaratish\n/bots — mening botlarim\n/ai — AI ustaxonasi\n/templates — tayyor shablonlar\n/cancel — bekor qilish\n/help — yordam\n\nMaxfiy token yoki parolni chatga yubormang.", reply_markup=ai_controls() if context.user_data.get("waiting_ai") else menu())
+    await update.effective_message.reply_text("/start — bosh menyu\n/refresh — menyuni yangilash\n/create — bot yaratish\n/bots — mening botlarim\n/ai — AI ustaxonasi\n/templates — tayyor shablonlar\n/cancel — bekor qilish\n/help — yordam\n\nMaxfiy token yoki parolni chatga yubormang.", reply_markup=ai_controls() if context.user_data.get("waiting_ai") else menu(context))
 
 
 async def refresh(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -166,7 +166,7 @@ async def refresh(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def bots_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     saved = context.bot_data.get("saved_bots", {}).get(str(update.effective_user.id), [])
     if not saved:
-        await update.effective_message.reply_text("Hozircha saqlangan loyihalaringiz yo‘q.", reply_markup=menu())
+        await update.effective_message.reply_text("Hozircha saqlangan loyihalaringiz yo‘q.", reply_markup=menu(context))
         return
     lines = ["📂 Mening botlarim", ""]
     for i, item in enumerate(saved[-20:], 1):
@@ -212,7 +212,7 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
-    context._user_id = q.from_user.id
+    context.user_data["_language"] = context.bot_data.setdefault("user_languages", {}).get(str(q.from_user.id), context.user_data.get("_language", "uz"))
     await q.answer()
     data = q.data or ""
     if data == "language":
@@ -222,6 +222,7 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if lang not in LANGS:
             return
         context.bot_data.setdefault("user_languages", {})[str(q.from_user.id)] = lang
+        context.user_data["_language"] = lang
         await context.application.update_persistence()
         await q.edit_message_text(TEXT[lang]["lang_changed"] + "\\n\\n" + TEXT[lang]["welcome"], reply_markup=home_menu(context))
     elif data in ("home", "cancel"):
