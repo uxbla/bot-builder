@@ -211,10 +211,46 @@
       '<div class="list-card"><span class="list-icon">02</span><span><b>Talablarni yozing</b><small>Bot nima ish bajarishini tushuntiring.</small></span></div>' +
       '<div class="list-card"><span class="list-icon">03</span><span><b>Botni ishga tushiring</b><small>Tokenni kiriting va Render’da deploy qiling.</small></span></div>';
   }
+  const botTypes = [
+    {id:"music",name:"Musiqa bot",desc:"Musiqa qidirish, audio yuborish va kutubxona",icon:"♫",features:["Musiqa qidirish","Audio fayl yuborish","Sevimlilar ro‘yxati"]},
+    {id:"movie",name:"Kino bot",desc:"Kino katalogi, qidiruv va tavsiflar",icon:"▣",features:["Kino katalogi","Janr bo‘yicha qidiruv","Kino haqida ma’lumot"]},
+    {id:"friends",name:"Do‘st topish bot",desc:"Qiziqishlar asosida xavfsiz do‘stlar hamjamiyati",icon:"◎",features:["Qiziqishlar anketasi","Mos guruhlarni topish","Shikoyat va bloklash"]},
+    {id:"shop",name:"Do‘kon bot",desc:"Mahsulotlar katalogi va buyurtmalar",icon:"⌂",features:["Mahsulot katalogi","Savat va buyurtma","Buyurtma holati"]}
+  ];
+  let selectedBotType = null;
   function createPage() {
-    view.innerHTML = pageHeader("Yangi bot yaratish","Bot vazifasini yozing va avval ulangan botingizni tanlang.") +
-      '<div class="form-card"><label for="project-bot-id">Ulangan Telegram bot</label><select id="project-bot-id"><option value="">Bot tanlanmagan</option></select><label for="bot-idea">Bot g‘oyasi</label><textarea id="bot-idea" rows="5" placeholder="Masalan: foydalanuvchilar savollariga javob beradigan yordamchi bot..."></textarea><button class="primary" data-action="create">Loyihani yaratish →</button></div>' +
-      '<div class="form-card"><b>Yangi Telegram botni ulash</b><p>BotFather’dan olingan token orqali botni tekshiramiz. Token chatga yuborilmaydi va shifrlangan holda saqlanadi.</p><label for="connect-bot-token">Bot API tokeni</label><input id="connect-bot-token" type="password" autocomplete="off" placeholder="123456:ABC..."><button class="primary" data-action="connect-bot">Botni xavfsiz ulash</button></div>';
+    selectedBotType = null;
+    view.innerHTML = pageHeader("Bot turini tanlang","Kerakli yo‘nalishni tanlang. Keyingi bosqichda bot imkoniyatlarini ko‘rasiz.") +
+      '<div class="builder-type-grid">' + botTypes.map(t =>
+        '<button class="builder-type-card" data-bot-type="'+t.id+'"><span class="builder-type-icon">'+t.icon+'</span><b>'+t.name+'</b><small>'+t.desc+'</small><span class="builder-type-arrow">→</span></button>'
+      ).join("") + '</div>' +
+      '<div class="notice"><span class="notice-dot"></span><div><b>Bitta boshqaruv paneli</b><p>Yaratilgan botlaringizni shu ilovadan boshqarishingiz mumkin.</p></div></div>';
+  }
+  function botTypePage(type) {
+    const item = botTypes.find(t=>t.id===type);
+    if (!item) return createPage();
+    selectedBotType = type;
+    view.innerHTML = pageHeader(item.name,item.desc) +
+      '<div class="builder-detail-hero"><span class="builder-type-icon">'+item.icon+'</span><div><b>Asosiy imkoniyatlar</b><small>Tanlangan bot turi uchun boshlang‘ich to‘plam</small></div></div>' +
+      '<div class="builder-feature-list">'+item.features.map((f,i)=>'<div class="builder-feature"><span>0'+(i+1)+'</span><b>'+f+'</b><i>✓</i></div>').join("")+'</div>' +
+      '<div class="builder-action-stack"><button class="primary" data-create-mode="new">Yangi bot yaratish <span>→</span></button><button class="secondary-action" data-create-mode="token">Token orqali ulash</button><button class="secondary-action" data-create-mode="sample">Namunani ko‘rish</button><button class="back" data-go="create">← Boshqa tur</button></div>';
+  }
+  function botCreateMode(mode) {
+    if (mode === "sample") {
+      const item = botTypes.find(t=>t.id===selectedBotType);
+      view.innerHTML = pageHeader("Namuna: "+item.name,"Bu demo ko‘rinish. Haqiqiy ma’lumotlar bot ulangandan keyin chiqadi.") +
+        '<div class="sample-chat"><div class="sample-top"><span class="sample-avatar">'+item.icon+'</span><div><b>'+item.name+'</b><small>Bot namunasi</small></div><span class="sample-online">●</span></div><div class="sample-message">Assalomu alaykum! Men '+item.name+'. Quyidagi menyudan kerakli bo‘limni tanlang.</div><div class="sample-buttons">'+item.features.map(f=>'<span>'+f+'</span>').join("")+'</div></div><button class="primary full-action" data-create-mode="new">Shu turdagi botni yaratish →</button><button class="back" data-bot-type="'+selectedBotType+'">← Orqaga</button>';
+      return;
+    }
+    if (mode === "token") {
+      view.innerHTML = pageHeader("Bot tokenini ulash","BotFather bergan tokenni xavfsiz ulash oynasiga kiriting.") +
+        '<div class="form-card"><label for="connect-bot-token">Telegram Bot API tokeni</label><input id="connect-bot-token" type="password" autocomplete="off" placeholder="Tokenni kiriting"><button class="primary" data-action="connect-bot">Botni ulash →</button><p class="field-hint">Token chatga yuborilmaydi. Uni hech kimga ko‘rsatmang.</p></div>';
+      return;
+    }
+    const item = botTypes.find(t=>t.id===selectedBotType);
+    const idea = item.name+" yaratish. Kerakli funksiyalar: "+item.features.join(", ")+".";
+    view.innerHTML = pageHeader("Botni sozlash",item.name+" uchun loyiha tayyorlang.") +
+      '<div class="form-card"><label for="project-bot-id">Ulangan Telegram bot (ixtiyoriy)</label><select id="project-bot-id"><option value="">Hozircha tanlanmagan</option></select><label for="bot-idea">Qo‘shimcha talablar</label><textarea id="bot-idea" rows="5" placeholder="Bot nomi, menyulari va kerakli funksiyalar...">'+idea+'</textarea><button class="primary" data-action="create">Loyihani yaratish →</button></div><button class="back" data-bot-type="'+selectedBotType+'">← Orqaga</button>';
     loadBotChoices("project-bot-id");
   }
   function templateCreatePage(index) {
@@ -317,6 +353,8 @@
     }
     if (target.dataset.extra) { extraPage(target.dataset.extra); return; }
     if (target.dataset.go === "create") { createPage(); document.querySelectorAll(".tab").forEach(button => button.classList.remove("active")); return; }
+    if (target.dataset.botType) { botTypePage(target.dataset.botType); return; }
+    if (target.dataset.createMode) { botCreateMode(target.dataset.createMode); return; }
     if (target.dataset.template !== undefined) {
       const index = Number(target.dataset.template);
       if (templates[index]) templateCreatePage(index);
