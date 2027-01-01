@@ -692,9 +692,15 @@ def required_subscription_keyboard(lang: str = "uz"):
 async def has_required_subscription(user_id: int) -> bool:
     try:
         member = await manager.get_chat_member(REQUIRED_CHANNEL, user_id)
-        return member.status in ("member", "administrator", "creator")
-    except Exception:
-        log.exception("Majburiy obunani tekshirishda xatolik")
+        # Telegram ba'zi supergroup holatlarida obunachini "restricted"
+        # deb qaytaradi; is_member=True bo'lsa, u kanal a'zosi hisoblanadi.
+        status = getattr(member, "status", "")
+        is_member = getattr(member, "is_member", False)
+        subscribed = status in ("member", "administrator", "creator") or (status == "restricted" and is_member)
+        log.info("Subscription check: user_id=%s status=%s is_member=%s result=%s", user_id, status, is_member, subscribed)
+        return subscribed
+    except Exception as exc:
+        log.exception("Majburiy obunani tekshirishda xatolik: channel=%s user_id=%s error=%s", REQUIRED_CHANNEL, user_id, exc)
         return False
 
 async def ask_required_subscription(message: Message):
