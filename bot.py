@@ -11,6 +11,8 @@ import json
 import logging
 import os
 import re
+import secrets
+import base64
 import zipfile
 
 import httpx
@@ -584,6 +586,110 @@ def api_user(request):
     return validate_webapp_init_data(request.headers.get("X-Telegram-Init-Data", ""))
 
 
+def oauth_state_encode(provider, user_id):
+    secret = os.getenv("OAUTH_STATE_SECRET", "")
+    if len(secret) < 32:
+        raise web.HTTPServiceUnavailable(text="OAUTH_STATE_SECRET sozlanmagan yoki juda qisqa.")
+    payload = json.dumps({"p": provider, "u": user_id, "e": int(time.time()) + 300, "n": secrets.token_urlsafe(18)}, separators=(",", ":")).encode()
+    encoded = base64.urlsafe_b64encode(payload).decode().rstrip("=")
+    signature = hmac.new(secret.encode(), encoded.encode(), hashlib.sha256).hexdigest()
+    return encoded + "." + signature
+
+
+def oauth_state_decode(state, provider):
+    secret = os.getenv("OAUTH_STATE_SECRET", "")
+    try:
+        encoded, signature = state.split(".", 1)
+        expected = hmac.new(secret.encode(), encoded.encode(), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(expected, signature):
+            raise ValueError()
+        payload = json.loads(base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4)))
+        if payload.get("p") != provider or int(payload.get("e", 0)) < int(time.time()):
+            raise ValueError()
+        nonce = payload.get("n", "")
+        used = request_nonce_cache
+        if not nonce or nonce in used:
+            raise ValueError()
+        used.add(nonce)
+        if len(used) > 5000:
+            used.clear()
+        return str(int(payload["u"]))
+    except Exception:
+        raise web.HTTPBadRequest(text="OAuth state noto‘g‘ri yoki muddati tugagan.")
+
+
+request_nonce_cache = set()
+
+
+async def api_oauth_start(request):
+    user_id = api_user(request)
+    provider = request.match_info["provider"]
+    if provider not in ("google", "github"):
+        raise web.HTTPNotFound(text="OAuth xizmati topilmadi.")
+    client_id = os.getenv("GOOGLE_CLIENT_ID" if provider == "google" else "GITHUB_CLIENT_ID", "")
+    client_secret = os.getenv("GOOGLE_CLIENT_SECRET" if provider == "google" else "GITHUB_CLIENT_SECRET", "")
+    if not client_id or not client_secret:
+        raise web.HTTPServiceUnavailable(text=provider.capitalize() + " OAuth kalitlari sozlanmagan.")
+    state = oauth_state_encode(provider, user_id)
+    hostname = os.getenv("RENDER_EXTERNAL_HOSTNAME", "").strip()
+    if not hostname:
+        raise web.HTTPServiceUnavailable(text="Backend domeni topilmadi.")
+    callback = f"https://{hostname}/auth/{provider}/callback"
+    if provider == "google":
+        params = {"client_id": client_id, "redirect_uri": callback, "response_type": "code", "scope": "openid email profile", "state": state, "access_type": "online", "prompt": "select_account"}
+        url = "https://accounts.google.com/o/oauth2/v2/auth?" + httpx.QueryParams(params).__str__()
+    else:
+        params = {"client_id": client_id, "redirect_uri": callback, "scope": "read:user user:email", "state": state}
+        url = "https://github.com/login/oauth/authorize?" + httpx.QueryParams(params).__str__()
+    return web.json_response({"authorization_url": url})
+
+
+async def oauth_callback(request):
+    provider = request.match_info["provider"]
+    if provider not in ("google", "github"):
+        raise web.HTTPNotFound(text="OAuth xizmati topilmadi.")
+    if request.query.get("error"):
+        raise web.HTTPBadRequest(text="Ulanish bekor qilindi yoki provayder xatolik qaytardi.")
+    user_id = oauth_state_decode(request.query.get("state", ""), provider)
+    code = request.query.get("code", "")
+    if not code or len(code) > 4096:
+        raise web.HTTPBadRequest(text="OAuth tasdiqlash kodi topilmadi.")
+    hostname = os.getenv("RENDER_EXTERNAL_HOSTNAME", "").strip()
+    callback = f"https://{hostname}/auth/{provider}/callback"
+    if provider == "google":
+        client_id, client_secret = os.getenv("GOOGLE_CLIENT_ID", ""), os.getenv("GOOGLE_CLIENT_SECRET", "")
+        async with httpx.AsyncClient(timeout=20) as client:
+            token_res = await client.post("https://oauth2.googleapis.com/token", data={"code": code, "client_id": client_id, "client_secret": client_secret, "redirect_uri": callback, "grant_type": "authorization_code"})
+            token_res.raise_for_status()
+            access_token = token_res.json().get("access_token", "")
+            if not access_token:
+                raise web.HTTPBadGateway(text="Google access token qaytarmadi.")
+            profile_res = await client.get("https://openidconnect.googleapis.com/v1/userinfo", headers={"Authorization": "Bearer " + access_token})
+            profile_res.raise_for_status()
+            profile = profile_res.json()
+        linked = {"provider": "google", "id": str(profile.get("sub", ""))[:128], "email": str(profile.get("email", ""))[:254], "name": str(profile.get("name", ""))[:100], "verified": bool(profile.get("email_verified"))}
+    else:
+        client_id, client_secret = os.getenv("GITHUB_CLIENT_ID", ""), os.getenv("GITHUB_CLIENT_SECRET", "")
+        async with httpx.AsyncClient(timeout=20) as client:
+            token_res = await client.post("https://github.com/login/oauth/access_token", headers={"Accept": "application/json"}, data={"code": code, "client_id": client_id, "client_secret": client_secret, "redirect_uri": callback})
+            token_res.raise_for_status()
+            access_token = token_res.json().get("access_token", "")
+            if not access_token:
+                raise web.HTTPBadGateway(text="GitHub access token qaytarmadi.")
+            profile_res = await client.get("https://api.github.com/user", headers={"Authorization": "Bearer " + access_token, "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"})
+            profile_res.raise_for_status()
+            profile = profile_res.json()
+        linked = {"provider": "github", "id": str(profile.get("id", ""))[:128], "name": str(profile.get("name") or profile.get("login") or "")[:100], "username": str(profile.get("login", ""))[:100], "verified": True}
+    telegram_app = request.app["telegram_app"]
+    links = telegram_app.bot_data.setdefault("oauth_links", {}).setdefault(user_id, {})
+    links[provider] = linked
+    await telegram_app.update_persistence()
+    label = "Google" if provider == "google" else "GitHub"
+    safe_name = web.html_escape(linked.get("name") or linked.get("email") or linked.get("username") or label)
+    miniapp = "https://xenomaker-miniapp.onrender.com"
+    return web.Response(text=f"""<!doctype html><html lang="uz"><meta name="viewport" content="width=device-width,initial-scale=1"><title>XenoMaker</title><body style="font-family:Arial,sans-serif;background:#f7f7f8;color:#17171a;display:grid;place-items:center;min-height:90vh;padding:20px"><main style="max-width:420px;background:white;border:1px solid #e5e5e8;border-radius:20px;padding:26px;text-align:center"><h2>{label} ulandi</h2><p>{safe_name} akkaunti XenoMaker’ga bog‘landi.</p><a href="{miniapp}" style="display:inline-block;padding:13px 20px;background:#3978e8;color:white;text-decoration:none;border-radius:12px">XenoMaker’ga qaytish</a></main></body></html>""", content_type="text/html")
+
+
 async def api_me(request):
     user_id = api_user(request)
     values = dict(parse_qsl(request.headers.get("X-Telegram-Init-Data", ""), keep_blank_values=True))
@@ -608,7 +714,9 @@ async def api_integrations(request):
         "cron": bool(os.getenv("CRONJOB_API_KEY")),
         "security": bool(os.getenv("OAUTH_STATE_SECRET")),
     }
-    return web.json_response({"integrations": configured})
+    user_id = api_user(request)
+    links = request.app["telegram_app"].bot_data.get("oauth_links", {}).get(user_id, {})
+    return web.json_response({"integrations": configured, "linked": {"google": bool(links.get("google")), "github": bool(links.get("github"))}, "accounts": {k: {x: v for x, v in item.items() if x != "provider"} for k, item in links.items()}})
 
 
 async def api_projects(request):
@@ -746,6 +854,8 @@ async def run_server(telegram_app):
     server.router.add_post("/telegram", telegram_webhook)
     server.router.add_get("/api/me", api_me)
     server.router.add_get("/api/integrations", api_integrations)
+    server.router.add_get("/api/oauth/{provider}/start", api_oauth_start)
+    server.router.add_get("/auth/{provider}/callback", oauth_callback)
     server.router.add_get("/api/projects", api_projects)
     server.router.add_post("/api/create", api_create)
     server.router.add_post("/api/ai", api_refine)
