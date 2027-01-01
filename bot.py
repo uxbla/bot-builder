@@ -242,7 +242,7 @@ async def start_child(bot_id: int, token: str):
         all_rows = await cur.fetchall()
         query = " ".join((search or "").casefold().split())
         if query:
-            terms = [term for term in re.findall(r"[\\w‘’ʻʼ'-]+", query, flags=re.UNICODE) if term]
+            terms = [term for term in re.findall(r"[\w‘’ʻʼ'-]+", query, flags=re.UNICODE) if term]
             rows = []
             for row in all_rows:
                 haystack = " ".join((row[1] or "", row[2] or "")).casefold()
@@ -268,7 +268,7 @@ async def start_child(bot_id: int, token: str):
             buttons.append([InlineKeyboardButton(text=label[:60], callback_data=f"item:{item_id}")])
         await message.answer(
             (f"🔎 «{search[:60]}» bo‘yicha {len(rows)} ta natija" if query else f"📚 KATALOG | {len(rows)} ta material")
-            + "\\nMaterialni ochish uchun tanlang:",
+            + "\nMaterialni ochish uchun tanlang:",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons)
         )
 
