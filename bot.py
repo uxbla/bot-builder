@@ -953,7 +953,7 @@ async def api_deploy_project(request):
             user_res = await client.get("https://api.github.com/user", headers=headers)
             user_res.raise_for_status()
             repo_res = await client.post("https://api.github.com/user/repos", headers=headers,
-                                         json={"name": repo_name, "private": True, "auto_init": True, "description": "XenoMaker generated Telegram bot"})
+                                         json={"name": repo_name, "private": True, "auto_init": False, "description": "XenoMaker generated Telegram bot"})
             repo_res.raise_for_status()
             repo_data = repo_res.json()
             full_name = repo_data["full_name"]
