@@ -232,6 +232,22 @@ async def cmd_bots(message: Message):
                                  [InlineKeyboardButton(text="Boshqarish", callback_data=f"manage:{bot_id}")]
                              ]))
 
+async def cmd_admin(message: Message):
+    if not message.from_user or message.from_user.id not in ADMIN_IDS:
+        await message.answer("Bu bo‘lim faqat platforma administratorlari uchun.")
+        return
+    users_cur = await db.execute("SELECT COUNT(*) FROM users")
+    users_total = (await users_cur.fetchone())[0]
+    bots_cur = await db.execute("SELECT COUNT(*), COALESCE(SUM(active),0) FROM bots")
+    bots_total, active_total = await bots_cur.fetchone()
+    await message.answer(
+        "🛡 XenoMaker admin paneli\\n\\n"
+        f"Foydalanuvchilar: {users_total}\\n"
+        f"Jami botlar: {bots_total}\\n"
+        f"Ishlayotgan botlar: {active_total}\\n"
+        f"Administrator ID: {message.from_user.id}"
+    )
+
 async def cmd_profile(message: Message):
     cur = await db.execute("SELECT COUNT(*) FROM bots WHERE owner_id=?", (message.from_user.id,))
     count = (await cur.fetchone())[0]
@@ -476,6 +492,7 @@ async def main():
     dp = Dispatcher()
     dp.message.register(cmd_start, CommandStart())
     dp.message.register(cancel, Command("cancel"))
+    dp.message.register(cmd_admin, Command("admin"))
     dp.message.register(managed_bot_created, F.managed_bot_created)
     dp.message.register(on_text, F.text)
     dp.callback_query.register(on_callback)
