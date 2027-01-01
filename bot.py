@@ -1243,11 +1243,11 @@ let state={items:[],archiveItems:[],liked:[],tab:'home',queue:[],current:-1,blob
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function fmt(n){if(!Number.isFinite(n))return '0:00';return Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0');}
 async function api(action,extra={}){const r=await fetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bot_id:botId,init_data:tg?.initData||'',action,...extra})});const d=await r.json();if(!r.ok)throw Error(d.error||'So‘rov bajarilmadi');return d;}
-async function loadArchive(query='',page=1){try{const r=await fetch('/api/music/catalog',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bot_id:botId,init_data:tg?.initData||'',query,page})});const d=await r.json();if(!r.ok)throw Error(d.error||'Ochiq katalog yuklanmadi');if(page===1){state.archiveItems=[];state.archiveQuery=query;}const offset=(page-1)*50;state.archiveItems.push(...(d.items||[]).map((x,i)=>({...x,item_id:-(offset+i+1),has_audio:true,archive:true})));state.archivePage=page;state.archiveTotal=Number(d.total||0);const more=document.getElementById('loadMore');more.hidden=page*50>=state.archiveTotal;more.textContent='Yana qo‘shiqlarni yuklash';draw();}catch(e){if(page===1)state.archiveItems=[];draw();tg?.showAlert(e.message);}}
+async function loadArchive(query='',page=1){try{const r=await fetch('/api/music/catalog',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bot_id:botId,init_data:tg?.initData||'',query,page})});const d=await r.json();if(!r.ok)throw Error(d.error||'Ochiq katalog yuklanmadi');if(page===1){state.archiveItems=[];state.archiveQuery=query;}const offset=(page-1)*50;state.archiveItems.push(...(d.items||[]).map((x,i)=>({...x,item_id:-(offset+i+1),has_audio:true,archive:true})));state.externalSearch=d.external_search||{};state.providerTotals=d.providers||{};state.archivePage=page;state.archiveTotal=Number(d.total||0);const more=document.getElementById('loadMore');more.hidden=page*50>=state.archiveTotal;more.textContent='Yana qo‘shiqlarni yuklash';draw();}catch(e){if(page===1)state.archiveItems=[];draw();tg?.showAlert(e.message);}}
 function visibleItems(){const q=search.value.trim().toLocaleLowerCase();let list=[...state.items,...(state.archiveItems||[])].filter(x=>x.has_audio&&(x.title+' '+x.description).toLocaleLowerCase().includes(q));if(state.tab!=='home')list=list.filter(x=>!x.archive&&state.liked.includes(x.item_id));return list;}
 function draw(){const list=visibleItems();document.getElementById('trackCount').textContent=list.length+' ta trek';document.getElementById('featureTitle').textContent=state.tab==='home'?'Kayfiyatingizga mos':'Sizning tanlovingiz';document.getElementById('listTitle').textContent=state.tab==='home'?'Barcha treklar':'Sevimli treklar';features.innerHTML='';
 const groups=[['Yangi qo‘shiqlar','Yangi qo‘shilgan treklar','a'],['Sevimli ohanglar','Siz saqlagan musiqalar','b'],['Musiqa olami','Turli ijrochilar va janrlar','c'],['Sizning kutubxonangiz','Shaxsiy tanlovingiz','d']];
-groups.forEach((g,i)=>{const el=document.createElement('div');el.className='feature';el.innerHTML='<div class="art '+g[2]+'">'+['♫','♥','◉','▤'][i]+'</div><div><strong>'+g[0]+'</strong><small>'+g[1]+'</small></div>';if(i===1)el.onclick=()=>setTab('liked');if(i===3)el.onclick=()=>setTab('library');features.append(el);});
+const q=encodeURIComponent(search.value.trim());const external=document.createElement('div');external.className='feature';external.style.display='flex';external.style.flexWrap='wrap';external.style.gap='8px';external.innerHTML='<strong style="width:100%">Boshqa platformalarda qidirish</strong><a target="_blank" rel="noopener" href="https://open.spotify.com/search/'+q+'">Spotify</a><a target="_blank" rel="noopener" href="https://music.youtube.com/search?q='+q+'">YouTube Music</a><a target="_blank" rel="noopener" href="https://music.apple.com/search?term='+q+'">Apple Music</a>';features.append(external);groups.forEach((g,i)=>{const el=document.createElement('div');el.className='feature';el.innerHTML='<div class="art '+g[2]+'">'+['♫','♥','◉','▤'][i]+'</div><div><strong>'+g[0]+'</strong><small>'+g[1]+'</small></div>';if(i===1)el.onclick=()=>setTab('liked');if(i===3)el.onclick=()=>setTab('library');features.append(el);});
 content.innerHTML='';if(!list.length){content.innerHTML='<div class="empty">Hozircha trek topilmadi. Qidiruvni o‘zgartiring yoki keyinroq urinib ko‘ring.</div>';return;}
 list.forEach((x,i)=>{const el=document.createElement('div');el.className='track';el.innerHTML='<div class="num">'+String(i+1).padStart(2,'0')+'</div><div class="track-art">'+['♫','◈','♪','♬'][i%4]+'</div><div class="track-info"><b>'+esc(x.title)+'</b><small>'+esc(x.description||'Noma’lum ijrochi')+(x.archive?' · <a href="'+esc(x.source_link)+'" target="_blank" rel="noopener">Manba</a> · <a href="'+esc(x.license)+'" target="_blank" rel="noopener">Litsenziya</a>':'')+'</small></div><div class="track-actions">'+(x.archive?'':'<button class="icon-btn" data-like="'+x.item_id+'" aria-label="Sevimliga qo‘shish">'+(state.liked.includes(x.item_id)?'♥':'♡')+'</button>')+'<button class="icon-btn" data-play="'+x.item_id+'" aria-label="Tinglash">▶</button></div>';content.append(el);});
 content.querySelectorAll('[data-play]').forEach(b=>b.onclick=()=>play(Number(b.dataset.play)));content.querySelectorAll('[data-like]').forEach(b=>b.onclick=async()=>{try{const d=await api('like',{item_id:Number(b.dataset.like)});state.liked=d.liked?[...new Set([...state.liked,Number(b.dataset.like)])]:state.liked.filter(v=>v!==Number(b.dataset.like));draw();}catch(e){tg?.showAlert(e.message);}});
@@ -1367,7 +1367,7 @@ async def music_stream(request):
 
 
 async def music_catalog(request):
-    """Search Internet Archive for audio with permissive Creative Commons or CC0 licences."""
+    """Aggregate playable tracks from Internet Archive, Wikimedia Commons and Jamendo."""
     try:
         payload = await request.json()
         bot_id = int(payload.get("bot_id", 0))
@@ -1381,83 +1381,177 @@ async def music_catalog(request):
 
         term = re.sub(r"[^\w\sʻ’'-]", " ", str(payload.get("query", "")), flags=re.UNICODE)
         term = " ".join(term.split())[:80]
-        query = "mediatype:audio AND licenseurl:*creativecommons.org*"
-        if term:
-            query += ' AND (title:("' + term.replace('"', "") + '") OR creator:("' + term.replace('"', "") + '"))'
-
         page = max(1, min(1000, int(payload.get("page", 1))))
-        timeout = aiohttp.ClientTimeout(total=24)
-        async with aiohttp.ClientSession(timeout=timeout, headers={"User-Agent": "XenoMakerMusic/1.0 (open audio catalogue)"}) as session:
-            params = [
-                ("q", query), ("fl[]", "identifier"), ("fl[]", "title"),
+        timeout = aiohttp.ClientTimeout(total=30)
+        headers = {"User-Agent": "XenoMakerMusic/1.1 (open music catalogue)"}
+        items = []
+        totals = {"Internet Archive": 0, "Wikimedia Commons": 0, "Jamendo": 0}
+
+        async with aiohttp.ClientSession(timeout=timeout, headers=headers) as session:
+            # Internet Archive: CC0, CC BY and CC BY-SA audio.
+            ia_query = "mediatype:audio AND licenseurl:*creativecommons.org*"
+            if term:
+                safe_term = term.replace('"', "")
+                ia_query += ' AND (title:("' + safe_term + '") OR creator:("' + safe_term + '"))'
+            ia_params = [
+                ("q", ia_query), ("fl[]", "identifier"), ("fl[]", "title"),
                 ("fl[]", "creator"), ("fl[]", "licenseurl"),
                 ("rows", "50"), ("page", str(page)), ("output", "json"),
                 ("sort[]", "downloads desc")
             ]
-            async with session.get("https://archive.org/advancedsearch.php", params=params) as response:
-                if response.status != 200:
-                    return web.json_response({"error": "Ochiq musiqa katalogi vaqtincha javob bermayapti."}, status=502)
-                search_data = await response.json(content_type=None)
+            try:
+                async with session.get("https://archive.org/advancedsearch.php", params=ia_params) as response:
+                    if response.status == 200:
+                        ia_data = await response.json(content_type=None)
+                        ia_docs = ia_data.get("response", {}).get("docs", [])
+                        totals["Internet Archive"] = int(ia_data.get("response", {}).get("numFound", 0))
+                    else:
+                        ia_docs = []
+                semaphore = asyncio.Semaphore(6)
+                async def resolve_archive(doc):
+                    license_url = str(doc.get("licenseurl") or "")
+                    low = license_url.lower()
+                    allowed = ("creativecommons.org/publicdomain/zero/" in low
+                               or "creativecommons.org/licenses/by/" in low
+                               or "creativecommons.org/licenses/by-sa/" in low)
+                    if not allowed or "/by-nc" in low or "/by-nd" in low:
+                        return None
+                    identifier = str(doc.get("identifier") or "")
+                    if not identifier:
+                        return None
+                    async with semaphore:
+                        async with session.get("https://archive.org/metadata/" + quote(identifier, safe="")) as mr:
+                            if mr.status != 200:
+                                return None
+                            metadata = await mr.json(content_type=None)
+                    candidates = []
+                    for f in metadata.get("files", []):
+                        name = str(f.get("name") or "")
+                        ext = name.lower().rsplit(".", 1)[-1] if "." in name else ""
+                        if ext not in ("mp3", "ogg", "opus", "m4a", "wav") or f.get("private"):
+                            continue
+                        try:
+                            size = int(f.get("size") or 0)
+                        except (TypeError, ValueError):
+                            size = 0
+                        if size and size > 80 * 1024 * 1024:
+                            continue
+                        candidates.append((0 if ext == "mp3" else 1, name))
+                    if not candidates:
+                        return None
+                    candidates.sort()
+                    filename = candidates[0][1]
+                    creator = doc.get("creator") or "Noma’lum ijrochi"
+                    if isinstance(creator, list):
+                        creator = ", ".join(str(x) for x in creator[:2])
+                    return {
+                        "title": str(doc.get("title") or identifier)[:180],
+                        "description": str(creator)[:180],
+                        "source_url": "https://archive.org/download/" + quote(identifier, safe="") + "/" + quote(filename, safe=""),
+                        "source_link": "https://archive.org/details/" + quote(identifier, safe=""),
+                        "license": license_url, "provider": "Internet Archive"
+                    }
+                resolved = await asyncio.gather(*(resolve_archive(d) for d in ia_docs), return_exceptions=True)
+                items.extend(x for x in resolved if isinstance(x, dict))
+            except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+                log.warning("Internet Archive qidiruvi vaqtincha ishlamadi", exc_info=True)
 
-            docs = search_data.get("response", {}).get("docs", [])
-            semaphore = asyncio.Semaphore(6)
+            # Wikimedia Commons: retain only clearly reusable audio licences.
+            commons_params = {
+                "action": "query", "format": "json", "generator": "search",
+                "gsrnamespace": "6", "gsrsearch": ("filetype:audio " + term).strip(),
+                "gsrlimit": "30", "prop": "imageinfo", "iiprop": "url|mime|extmetadata"
+            }
+            if not term:
+                commons_params["gsrsearch"] = "filetype:audio"
+            try:
+                async with session.get("https://commons.wikimedia.org/w/api.php", params=commons_params) as response:
+                    if response.status == 200:
+                        cm_data = await response.json(content_type=None)
+                        pages = cm_data.get("query", {}).get("pages", {}).values()
+                        commons_count = 0
+                        for page_data in pages:
+                            info = (page_data.get("imageinfo") or [{}])[0]
+                            if not str(info.get("mime", "")).startswith("audio/"):
+                                continue
+                            ext = info.get("extmetadata") or {}
+                            lic = ext.get("LicenseShortName", {}).get("value", "")
+                            lic_url = ext.get("LicenseUrl", {}).get("value", "")
+                            lic_text = re.sub("<[^>]+>", "", str(lic)).lower()
+                            allowed = ("cc by" in lic_text or "cc0" in lic_text or "public domain" in lic_text)
+                            if not allowed or "nc" in lic_text or "nd" in lic_text:
+                                continue
+                            media_url = info.get("url")
+                            if not media_url:
+                                continue
+                            artist = ext.get("Artist", {}).get("value", "Noma’lum ijrochi")
+                            artist = re.sub("<[^>]+>", "", str(artist))[:180]
+                            title = str(page_data.get("title", "Audio fayl")).removeprefix("File:")
+                            items.append({
+                                "title": title[:180], "description": artist,
+                                "source_url": media_url,
+                                "source_link": "https://commons.wikimedia.org/wiki/" + quote(str(page_data.get("title", "")).replace(" ", "_"), safe=""),
+                                "license": lic_url or "https://commons.wikimedia.org/wiki/Commons:Licensing",
+                                "provider": "Wikimedia Commons"
+                            })
+                            commons_count += 1
+                        totals["Wikimedia Commons"] = commons_count
+            except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+                log.warning("Wikimedia Commons qidiruvi vaqtincha ishlamadi", exc_info=True)
 
-            async def resolve_track(doc):
-                license_url = str(doc.get("licenseurl") or "")
-                lower_license = license_url.lower()
-                allowed = (
-                    "creativecommons.org/publicdomain/zero/" in lower_license
-                    or "creativecommons.org/licenses/by/" in lower_license
-                    or "creativecommons.org/licenses/by-sa/" in lower_license
-                )
-                if not allowed or "/by-nc" in lower_license or "/by-nd" in lower_license:
-                    return None
-                identifier = str(doc.get("identifier") or "")
-                if not identifier:
-                    return None
-                async with semaphore:
-                    async with session.get("https://archive.org/metadata/" + quote(identifier, safe="")) as meta_response:
-                        if meta_response.status != 200:
-                            return None
-                        metadata = await meta_response.json(content_type=None)
-                files = metadata.get("files", [])
-                candidates = []
-                for file_info in files:
-                    filename = str(file_info.get("name") or "")
-                    ext = filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
-                    if ext not in ("mp3", "ogg", "opus", "m4a", "wav") or file_info.get("private"):
-                        continue
-                    try:
-                        size = int(file_info.get("size") or 0)
-                    except (TypeError, ValueError):
-                        size = 0
-                    if size and size > 80 * 1024 * 1024:
-                        continue
-                    candidates.append((0 if ext == "mp3" else 1, filename))
-                if not candidates:
-                    return None
-                candidates.sort()
-                filename = candidates[0][1]
-                creator = doc.get("creator") or "Noma’lum ijrochi"
-                if isinstance(creator, list):
-                    creator = ", ".join(str(x) for x in creator[:2])
-                return {
-                    "title": str(doc.get("title") or identifier)[:180],
-                    "description": str(creator)[:180],
-                    "source_url": "https://archive.org/download/" + quote(identifier, safe="") + "/" + quote(filename, safe=""),
-                    "source_link": "https://archive.org/details/" + quote(identifier, safe=""),
-                    "license": license_url
+            # Jamendo is enabled when JAMENDO_CLIENT_ID is configured in the host environment.
+            jamendo_id = os.getenv("JAMENDO_CLIENT_ID", "").strip()
+            if jamendo_id:
+                jam_params = {
+                    "client_id": jamendo_id, "format": "json",
+                    "limit": "30", "offset": str((page - 1) * 30),
+                    "include": "musicinfo", "audioformat": "mp32",
+                    "order": "popularity_total"
                 }
+                if term:
+                    jam_params["namesearch"] = term
+                try:
+                    async with session.get("https://api.jamendo.com/v3.0/tracks/", params=jam_params) as response:
+                        if response.status == 200:
+                            jam_data = await response.json(content_type=None)
+                            totals["Jamendo"] = int(jam_data.get("headers", {}).get("results_count", 0))
+                            for track in jam_data.get("results", []):
+                                lic = str(track.get("license_ccurl") or "")
+                                low = lic.lower()
+                                allowed = any(x in low for x in (
+                                    "creativecommons.org/licenses/by/",
+                                    "creativecommons.org/licenses/by-sa/",
+                                    "creativecommons.org/publicdomain/zero/"
+                                ))
+                                if not allowed or "/by-nc" in low or "/by-nd" in low or not track.get("audio"):
+                                    continue
+                                items.append({
+                                    "title": str(track.get("name") or "Nomsiz trek")[:180],
+                                    "description": str(track.get("artist_name") or "Noma’lum ijrochi")[:180],
+                                    "source_url": track["audio"],
+                                    "source_link": track.get("shareurl") or "https://www.jamendo.com/",
+                                    "license": lic, "provider": "Jamendo"
+                                })
+                except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+                    log.warning("Jamendo qidiruvi vaqtincha ishlamadi", exc_info=True)
 
-            resolved = await asyncio.gather(*(resolve_track(doc) for doc in docs), return_exceptions=True)
-            items = [item for item in resolved if isinstance(item, dict)]
-            return web.json_response({"items": items, "source": "Internet Archive", "count": len(items), "total": int(search_data.get("response", {}).get("numFound", 0)), "page": page})
+        for index, item in enumerate(items):
+            item["catalog_id"] = index + 1
+        total = totals["Internet Archive"] + totals["Wikimedia Commons"] + totals["Jamendo"]
+        return web.json_response({
+            "items": items, "count": len(items), "total": total, "page": page,
+            "providers": totals,
+            "external_search": {
+                "spotify": "https://open.spotify.com/search/" + quote(term, safe=""),
+                "youtube_music": "https://music.youtube.com/search?q=" + quote(term, safe=""),
+                "apple_music": "https://music.apple.com/search?term=" + quote(term, safe="")
+            }
+        })
     except (aiohttp.ClientError, asyncio.TimeoutError):
-        return web.json_response({"error": "Ochiq musiqa katalogiga ulanishda xatolik."}, status=502)
+        return web.json_response({"error": "Musiqa katalogiga ulanishda xatolik."}, status=502)
     except Exception:
-        log.exception("Ochiq musiqa katalogi xatosi")
+        log.exception("Musiqa katalogi agregatorida xatolik")
         return web.json_response({"error": "Musiqa katalogini yuklashda server xatosi."}, status=500)
-
 
 async def miniapp_api(request):
     try:
