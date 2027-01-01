@@ -154,23 +154,20 @@
 
   function home() {
     const cards = [
-      ["plus","Bot yaratish","create"],["sparkle","AI","ai"],
-      ["grid","Shablonlar","templates"],["folder","Loyihalar","bots"],
-      ["bolt","Avtomatlashtirish","automation"],["gear","Sozlamalar","settings"],
-      ["chart","Statistika","stats"],["crown","Premium","premium"],
-      ["help","Yordam","guide"],["share","Ulashish","share"],
-      ["bell","Bildirishnomalar","notifications"],["logout","Chiqish","logout"]
+      ["plus","Bot yaratish","create"],["sparkle","AI ustaxona","ai"],
+      ["grid","Shablonlar","templates"],["folder","Mening botlarim","bots"],
+      ["gear","Xizmatlarni ulash","settings"],["help","Qo‘llanma","guide"]
     ];
     view.innerHTML =
-      '<section class="hero"><div class="eyebrow">XENOMAKER STUDIO</div><h1>Bot yaratish<br><em>osonlashdi.</em></h1><p>G‘oyangizni tanlang va Telegram botingizni yarating.</p><button class="primary wide" data-go="create">+ Yangi bot yaratish</button></section>' +
-      '<div class="section-head"><h2>Barcha funksiyalar</h2><span>12 BO‘LIM</span></div>' +
+      '<section class="hero"><div class="hero-copy"><span class="eyebrow">AI POWERED WORKSPACE</span><h1>G‘oyadan<br><em>tayyor botgacha.</em></h1><p>Telegram botingizni rejalang, yarating va boshqaring. Barchasi bitta joyda.</p><button class="primary wide" data-go="create">Yangi loyiha boshlash <span>↗</span></button></div><div class="hero-visual" aria-hidden="true"><div class="visual-ring ring-one"></div><div class="visual-ring ring-two"></div><div class="visual-core">X</div><i class="visual-node node-one"></i><i class="visual-node node-two"></i></div></section>' +
+      '<div class="section-head"><div><span class="eyebrow">WORKSPACE</span><h2>Asosiy bo‘limlar</h2></div><span class="section-count">06</span></div>' +
       '<div class="quick-grid function-grid">' + cards.map(([name,label,page]) => {
         const attr = page === "create" ? 'data-go="create"' :
           ["ai","templates","bots","guide"].includes(page) ? 'data-page="'+page+'"' :
           'data-extra="'+page+'"';
-        return '<button class="quick-card" '+attr+'>'+icon(name)+'<b>'+label+'</b></button>';
+        return '<button class="quick-card" '+attr+'>'+icon(name)+'<b>'+label+'</b><small>Bo‘limni ochish</small><span class="card-arrow">↗</span></button>';
       }).join("") + '</div>' +
-      '<div class="notice"><span class="notice-dot"></span><div><b>Xavfsizlik birinchi o‘rinda</b><p>Bot tokenlari va maxfiy kalitlarni chatga yubormang.</p></div></div>';
+      '<section class="security-strip"><span class="security-mark">✓</span><div><b>Maxfiylik himoyalangan</b><p>Tokenlar shifrlangan holda saqlanadi. Ularni chatga yubormang.</p></div></section>';
   }
 
   function pageHeader(title, subtitle) {
