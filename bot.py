@@ -49,9 +49,9 @@ child_bots: dict[int, Bot] = {}
 user_state: dict[int, tuple[str, str | None]] = {}
 
 LANGUAGES = {
-    "uz": {"name":"🇺🇿 O‘zbekcha","create":"➕ Bot yaratish","bots":"🤖 Botlarim","help":"📖 Qo‘llanma","profile":"👤 Profilim","premium":"💎 Premium","support":"🆘 Yordam","language":"🌐 Til","welcome":"XenoMaker’ga xush kelibsiz!","choose":"Kerakli bo‘limni tanlang.","language_saved":"Til o‘zgartirildi: O‘zbekcha","guide":"Qo‘llanma","guide_text":"1. Bot yaratish bo‘limiga kiring.\n2. Bot turini tanlang.\n3. Yangi bot yaratish tugmasini bosing.\n4. Botlarim bo‘limidan boshqaring.","subscribe":"XenoMaker’dan foydalanish uchun avval @oqfull kanaliga obuna bo‘ling.","join":"📢 Kanalga obuna bo‘lish","check":"🔄 Obunani tekshirish"},
-    "ru": {"name":"🇷🇺 Русский","create":"➕ Создать бота","bots":"🤖 Мои боты","help":"📖 Руководство","profile":"👤 Профиль","premium":"💎 Премиум","support":"🆘 Помощь","language":"🌐 Язык","welcome":"Добро пожаловать в XenoMaker!","choose":"Выберите нужный раздел.","language_saved":"Язык изменён: Русский","guide":"Руководство","guide_text":"1. Откройте создание бота.\n2. Выберите тип.\n3. Нажмите «Создать нового бота».\n4. Управляйте ботом в разделе «Мои боты».","subscribe":"Чтобы пользоваться XenoMaker, сначала подпишитесь на канал @oqfull.","join":"📢 Подписаться на канал","check":"🔄 Проверить подписку"},
-    "en": {"name":"🇬🇧 English","create":"➕ Create bot","bots":"🤖 My bots","help":"📖 Guide","profile":"👤 My profile","premium":"💎 Premium","support":"🆘 Help","language":"🌐 Language","welcome":"Welcome to XenoMaker!","choose":"Choose a section to continue.","language_saved":"Language changed: English","guide":"Guide","guide_text":"1. Open Create bot.\n2. Choose a bot type.\n3. Tap Create new bot.\n4. Manage it in My bots.","subscribe":"Subscribe to the @oqfull channel before using XenoMaker.","join":"📢 Subscribe to channel","check":"🔄 Check subscription"}
+    "uz": {"name":"🇺🇿 O‘zbekcha","create":"➕ Bot yaratish","bots":"🤖 Botlarim","help":"📖 Qo‘llanma","profile":"👤 Profilim","premium":"💎 Premium","support":"🆘 Yordam","language":"🌐 Til","welcome":"XenoMaker’ga xush kelibsiz!","choose":"Kerakli bo‘limni tanlang.","language_saved":"Til o‘zgartirildi: O‘zbekcha","guide":"Qo‘llanma","guide_text":"1. Bot yaratish bo‘limiga kiring.\n2. Bot turini tanlang.\n3. Yangi bot yaratish tugmasini bosing.\n4. Botlarim bo‘limidan boshqaring."},
+    "ru": {"name":"🇷🇺 Русский","create":"➕ Создать бота","bots":"🤖 Мои боты","help":"📖 Руководство","profile":"👤 Профиль","premium":"💎 Премиум","support":"🆘 Помощь","language":"🌐 Язык","welcome":"Добро пожаловать в XenoMaker!","choose":"Выберите нужный раздел.","language_saved":"Язык изменён: Русский","guide":"Руководство","guide_text":"1. Откройте создание бота.\n2. Выберите тип.\n3. Нажмите «Создать нового бота».\n4. Управляйте ботом в разделе «Мои боты»."},
+    "en": {"name":"🇬🇧 English","create":"➕ Create bot","bots":"🤖 My bots","help":"📖 Guide","profile":"👤 My profile","premium":"💎 Premium","support":"🆘 Help","language":"🌐 Language","welcome":"Welcome to XenoMaker!","choose":"Choose a section to continue.","language_saved":"Language changed: English","guide":"Guide","guide_text":"1. Open Create bot.\n2. Choose a bot type.\n3. Tap Create new bot.\n4. Manage it in My bots."}
 }
 
 async def get_language(user_id: int) -> str:
@@ -679,48 +679,6 @@ async def stop_child(bot_id: int):
     if child:
         await child.session.close()
 
-REQUIRED_CHANNEL = "@oqfull"
-REQUIRED_CHANNEL_URL = "https://t.me/oqfull"
-
-def required_subscription_keyboard(lang: str = "uz"):
-    t = LANGUAGES.get(lang, LANGUAGES["uz"])
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=t["join"], url=REQUIRED_CHANNEL_URL)],
-        [InlineKeyboardButton(text=t["check"], callback_data="main_sub_check")]
-    ])
-
-subscription_check_error: str | None = None
-
-async def has_required_subscription(user_id: int) -> bool:
-    global subscription_check_error
-    try:
-        member = await manager.get_chat_member(REQUIRED_CHANNEL, user_id)
-        status = getattr(member, "status", "")
-        is_member = getattr(member, "is_member", False)
-        subscribed = status in ("member", "administrator", "creator") or (status == "restricted" and is_member)
-        subscription_check_error = None
-        log.info("Subscription check: channel=%s user_id=%s status=%s is_member=%s result=%s",
-                 REQUIRED_CHANNEL, user_id, status, is_member, subscribed)
-        return subscribed
-    except Exception as exc:
-        subscription_check_error = str(exc)
-        log.exception("SUBSCRIPTION_CONFIG_ERROR: channel=%s user_id=%s error=%s",
-                      REQUIRED_CHANNEL, user_id, exc)
-        return False
-
-async def ask_required_subscription(message: Message):
-    lang = await get_language(message.from_user.id)
-    t = LANGUAGES[lang]
-    if subscription_check_error:
-        detail = {
-            "uz": "⚠️ Kanal obunasini tekshirishda texnik xatolik. @oqfull kanalida XenoMaker botiga administrator huquqini bering, so‘ng qayta urinib ko‘ring.",
-            "ru": "⚠️ Не удалось проверить подписку. Назначьте бота XenoMaker администратором канала @oqfull и попробуйте снова.",
-            "en": "⚠️ Subscription verification failed. Make XenoMaker an administrator of @oqfull, then try again."
-        }[lang]
-        await message.answer(detail, reply_markup=required_subscription_keyboard(lang))
-        return
-    await message.answer("🔒 " + t["subscribe"], reply_markup=required_subscription_keyboard(lang))
-
 async def cmd_start(message: Message):
     await save_user(message.from_user)
     lang = await get_language(message.from_user.id)
@@ -975,11 +933,6 @@ async def on_callback(call: CallbackQuery):
         await db.commit()
         await call.answer("Language updated")
         await call.message.answer(LANGUAGES[selected]["language_saved"], reply_markup=main_menu(selected))
-        return
-    if data == "main_sub_check":
-        await call.answer("XenoMaker ochiq. Obuna talab qilinmaydi.")
-        lang = await get_language(uid)
-        await call.message.answer("✅ " + LANGUAGES[lang]["welcome"], reply_markup=main_menu(lang))
         return
     if data == "adm:home":
         if uid in ADMIN_IDS:
