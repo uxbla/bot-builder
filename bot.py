@@ -964,7 +964,8 @@ async def on_callback(call: CallbackQuery):
         return
     if data == "main_sub_check":
         if await has_required_subscription(uid):
-            await call.message.answer("✅ Obuna tasdiqlandi. XenoMaker’dan foydalanishingiz mumkin.", reply_markup=main_menu())
+            lang = await get_language(uid)
+            await call.message.answer("✅ " + LANGUAGES[lang]["welcome"], reply_markup=main_menu(lang))
         else:
             await call.answer("Avval @oqfull kanaliga obuna bo‘ling.", show_alert=True)
         return
