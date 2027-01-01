@@ -659,8 +659,35 @@ async def stop_child(bot_id: int):
     if child:
         await child.session.close()
 
+REQUIRED_CHANNEL = "@oqfull"
+REQUIRED_CHANNEL_URL = "https://t.me/oqfull"
+
+def required_subscription_keyboard():
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="📢 Kanalga obuna bo‘lish", url=REQUIRED_CHANNEL_URL)],
+        [InlineKeyboardButton(text="🔄 Obunani tekshirish", callback_data="main_sub_check")]
+    ])
+
+async def has_required_subscription(user_id: int) -> bool:
+    try:
+        member = await manager.get_chat_member(REQUIRED_CHANNEL, user_id)
+        return member.status in ("member", "administrator", "creator")
+    except Exception:
+        log.exception("Majburiy obunani tekshirishda xatolik")
+        return False
+
+async def ask_required_subscription(message: Message):
+    await message.answer(
+        "🔒 XenoMaker’dan foydalanish uchun avval @oqfull kanaliga obuna bo‘ling.\n"
+        "Obuna bo‘lgach, «Obunani tekshirish» tugmasini bosing.",
+        reply_markup=required_subscription_keyboard()
+    )
+
 async def cmd_start(message: Message):
     await save_user(message.from_user)
+    if not await has_required_subscription(message.from_user.id):
+        await ask_required_subscription(message)
+        return
     await message.answer(
         "✨🚀━━━━━━━━━━━━🚀✨\n"
         "   𝗫𝗘𝗡𝗢𝗠𝗔𝗞𝗘𝗥 | 𝗕𝗢𝗧 𝗦𝗧𝗨𝗗𝗜𝗢\n"
@@ -747,6 +774,10 @@ async def cmd_help(message: Message):
     await message.answer("📖 Qo‘llanma\n1. Bot yaratish bo‘limiga kiring.\n2. Bot turini tanlang.\n3. Yangi bot yaratish tugmasini bosing va Telegram oynasida tasdiqlang.\n4. Botlarim bo‘limidan boshqaring.\n\nBotlar ishlashi uchun XenoMaker markaziy serveri doimiy ishlashi kerak.")
 
 async def on_text(message: Message):
+    if not message.from_user or not await has_required_subscription(message.from_user.id):
+        if message.from_user:
+            await ask_required_subscription(message)
+        return
     text = (message.text or "").strip()
     if text == "➕ Bot yaratish":
         await cmd_create(message)
@@ -910,6 +941,19 @@ async def on_text(message: Message):
 async def on_callback(call: CallbackQuery):
     data = call.data or ""
     uid = call.from_user.id
+    if data == "main_sub_check":
+        if await has_required_subscription(uid):
+            await call.message.answer("✅ Obuna tasdiqlandi. XenoMaker’dan foydalanishingiz mumkin.", reply_markup=main_menu())
+        else:
+            await call.answer("Avval @oqfull kanaliga obuna bo‘ling.", show_alert=True)
+        return
+    if not await has_required_subscription(uid):
+        await call.answer("XenoMaker’dan foydalanish uchun @oqfull kanaliga obuna bo‘ling.", show_alert=True)
+        await call.message.answer(
+            "🔒 Majburiy obuna talab qilinadi.",
+            reply_markup=required_subscription_keyboard()
+        )
+        return
     if data == "adm:home":
         if uid in ADMIN_IDS:
             await send_admin_panel(call.message)
