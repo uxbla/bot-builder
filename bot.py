@@ -261,6 +261,10 @@ async def on_text(message: Message):
         action, kind = state
         if action == "token":
             token = text
+            try:
+                await message.delete()
+            except Exception:
+                pass
             if not re.fullmatch(r"\d{5,20}:[A-Za-z0-9_-]{20,}", token):
                 await message.answer("Token formati noto‘g‘ri. Qayta yuboring yoki /cancel bosing.")
                 return
@@ -325,7 +329,15 @@ async def on_callback(call: CallbackQuery):
     elif data == "types":
         await call.message.answer("Bot turini tanlang:", reply_markup=type_menu())
     elif data == "bots":
-        await cmd_bots(call.message)
+        cur = await db.execute("SELECT bot_id,name,username,kind,active FROM bots WHERE owner_id=? ORDER BY created_at DESC", (uid,))
+        rows = await cur.fetchall()
+        if not rows:
+            await call.message.answer("Hozircha botlaringiz yo‘q.", reply_markup=main_menu())
+        else:
+            for bot_id, name, username, kind, active in rows:
+                status = "Ishlayapti" if active else "To‘xtatilgan"
+                await call.message.answer(f"🤖 {name}\n@{username}\n{KINDS.get(kind, (kind,''))[0]}\nHolati: {status}",
+                    reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="Boshqarish", callback_data=f"manage:{bot_id}")]]))
     elif data.startswith("kind:"):
         kind = data.split(":", 1)[1]
         await call.message.answer(KIND_FEATURES[kind], reply_markup=kind_actions(kind))
@@ -343,10 +355,14 @@ async def on_callback(call: CallbackQuery):
                     suggested_username="new_project_bot"
                 ))
         ]], resize_keyboard=True, one_time_keyboard=True)
-        await call.message.answer(
-            "Telegram bot yaratish oynasini ochadi. Nom va username tanlang, keyin botni XenoMaker bilan ulashni tasdiqlang.",
-            reply_markup=kb
-        )
+        try:
+            await call.message.answer(
+                "Telegram bot yaratish oynasini ochadi. Nom va username tanlang, keyin botni XenoMaker bilan ulashni tasdiqlang.",
+                reply_markup=kb
+            )
+        except Exception:
+            user_state.pop(uid, None)
+            await call.message.answer("Managed Bots ruxsati yoqilmagan. @BotFather sozlamalarida boshqaruvchi botga bot yaratish ruxsatini yoqing.")
     elif data.startswith("token:"):
         kind = data.split(":", 1)[1]
         user_state[uid] = ("token", kind)
