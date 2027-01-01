@@ -643,7 +643,7 @@ async def api_oauth_start(request):
         params = {"client_id": client_id, "redirect_uri": callback, "response_type": "code", "scope": "openid email profile", "state": state, "access_type": "online", "prompt": "select_account"}
         url = "https://accounts.google.com/o/oauth2/v2/auth?" + httpx.QueryParams(params).__str__()
     else:
-        params = {"client_id": client_id, "redirect_uri": callback, "scope": "read:user user:email", "state": state}
+        params = {"client_id": client_id, "redirect_uri": callback, "scope": "repo read:user user:email", "state": state}
         url = "https://github.com/login/oauth/authorize?" + httpx.QueryParams(params).__str__()
     return web.json_response({"authorization_url": url})
 
@@ -684,6 +684,8 @@ async def oauth_callback(request):
             profile_res.raise_for_status()
             profile = profile_res.json()
         linked = {"provider": "github", "id": str(profile.get("id", ""))[:128], "name": str(profile.get("name") or profile.get("login") or "")[:100], "username": str(profile.get("login", ""))[:100], "verified": True}
+    if provider == "github":
+        linked["access_token_encrypted"] = bot_token_cipher().encrypt(access_token.encode("utf-8")).decode("ascii")
     telegram_app = request.app["telegram_app"]
     links = telegram_app.bot_data.setdefault("oauth_links", {}).setdefault(user_id, {})
     links[provider] = linked
@@ -874,6 +876,154 @@ async def api_refine(request):
         raise web.HTTPBadGateway(text="AI loyiha tahririda xatolik.")
 
 
+
+
+async def api_deploy_project(request):
+    user_id = api_user(request)
+    try:
+        index = int(request.match_info["index"])
+        payload = await request.json()
+    except Exception:
+        raise web.HTTPBadRequest(text="Loyiha yoki so‘rov formati noto‘g‘ri.")
+    saved = request.app["telegram_app"].bot_data.get("saved_bots", {}).get(user_id, [])
+    if index < 0 or index >= len(saved) or not saved[index].get("files"):
+        raise web.HTTPNotFound(text="Loyiha topilmadi.")
+    project = saved[index]
+    if project.get("render_service_id"):
+        return web.json_response({"ok": True, "existing": True, "url": project.get("render_url", ""), "status": project.get("deploy_status", "created")})
+
+    render_key = os.getenv("RENDER_API_KEY", "")
+    owner_id = os.getenv("RENDER_OWNER_ID", "tea-d9srjac9v7es73fliu30")
+    if not render_key:
+        raise web.HTTPServiceUnavailable(text="Render API kaliti sozlanmagan.")
+    links = request.app["telegram_app"].bot_data.get("oauth_links", {}).get(user_id, {})
+    encrypted_github = links.get("github", {}).get("access_token_encrypted", "")
+    if not encrypted_github:
+        raise web.HTTPPreconditionRequired(text="GitHub’ni qayta ulang. Repository yaratish uchun repo ruxsati kerak.")
+    try:
+        github_token = bot_token_cipher().decrypt(encrypted_github.encode("ascii")).decode("utf-8")
+    except Exception:
+        raise web.HTTPPreconditionRequired(text="GitHub ulanishini qayta tasdiqlang.")
+
+    token = str(payload.get("token", "")).strip()
+    bot_id = str(payload.get("botId", "")).strip()
+    connected = request.app["telegram_app"].bot_data.get("connected_bots", {}).get(user_id, [])
+    selected = next((item for item in connected if item.get("id") == bot_id), None) if bot_id else None
+    if token:
+        if not re.fullmatch(r"[0-9]{5,20}:[A-Za-z0-9_-]{20,}", token):
+            raise web.HTTPBadRequest(text="Telegram bot token formati noto‘g‘ri.")
+        try:
+            async with httpx.AsyncClient(timeout=15) as client:
+                check = await client.get("https://api.telegram.org/bot" + token + "/getMe")
+                check.raise_for_status()
+                profile = check.json().get("result", {})
+            if not profile.get("is_bot"):
+                raise ValueError()
+            encrypted_token = bot_token_cipher().encrypt(token.encode("utf-8")).decode("ascii")
+            store = request.app["telegram_app"].bot_data.setdefault("connected_bots", {}).setdefault(user_id, [])
+            record = {"id": str(profile["id"]), "name": str(profile.get("first_name", "Telegram bot"))[:64],
+                      "username": str(profile.get("username", ""))[:64], "token_encrypted": encrypted_token}
+            old = next((item for item in store if item.get("id") == record["id"]), None)
+            old.update(record) if old else store.append(record)
+            selected = record
+        except (httpx.HTTPError, ValueError, KeyError):
+            raise web.HTTPBadRequest(text="Telegram token noto‘g‘ri yoki tekshirib bo‘lmadi.")
+    elif selected:
+        try:
+            token = bot_token_cipher().decrypt(selected["token_encrypted"].encode("ascii")).decode("utf-8")
+        except Exception:
+            raise web.HTTPBadRequest(text="Saqlangan bot tokenini ochib bo‘lmadi. Tokenni qayta kiriting.")
+    else:
+        project_bot_id = str(project.get("bot_id", ""))
+        selected = next((item for item in connected if item.get("id") == project_bot_id), None)
+        if selected:
+            try:
+                token = bot_token_cipher().decrypt(selected["token_encrypted"].encode("ascii")).decode("utf-8")
+            except Exception:
+                token = ""
+        if not token:
+            raise web.HTTPBadRequest(text="Avval ulangan botni tanlang yoki yangi token kiriting.")
+
+    safe_name = re.sub(r"[^a-z0-9-]+", "-", project.get("name", "telegram-bot").lower()).strip("-")[:24] or "telegram-bot"
+    repo_name = "xenomaker-" + safe_name + "-" + secrets.token_hex(3)
+    headers = {"Authorization": "Bearer " + github_token, "Accept": "application/vnd.github+json",
+               "X-GitHub-Api-Version": "2022-11-28"}
+    try:
+        async with httpx.AsyncClient(timeout=45) as client:
+            user_res = await client.get("https://api.github.com/user", headers=headers)
+            user_res.raise_for_status()
+            repo_res = await client.post("https://api.github.com/user/repos", headers=headers,
+                                         json={"name": repo_name, "private": True, "auto_init": True, "description": "XenoMaker generated Telegram bot"})
+            repo_res.raise_for_status()
+            repo_data = repo_res.json()
+            full_name = repo_data["full_name"]
+            normalized = {}
+            for filename, content in project.get("files", []):
+                path = str(filename).replace("\\", "/").lstrip("/")
+                if not path or ".." in path.split("/") or path.startswith(".git/"):
+                    continue
+                normalized[path] = str(content)
+            if not any(path.rsplit("/", 1)[-1] == "requirements.txt" for path in normalized):
+                normalized["requirements.txt"] = "python-telegram-bot==21.10\nhttpx==0.28.1\n"
+            entry = next((path for path in ("main.py", "bot.py", "app.py", "run.py") if path in normalized), None)
+            if not entry:
+                python_files = [path for path in normalized if path.endswith(".py")]
+                entry = python_files[0] if python_files else None
+            if not entry:
+                raise web.HTTPBadRequest(text="Loyihada ishga tushiriladigan Python fayli topilmadi.")
+            runner = (
+                "import os, subprocess, sys, threading\n"
+                "from http.server import BaseHTTPRequestHandler, HTTPServer\n"
+                f"ENTRY = {entry!r}\n"
+                "class H(BaseHTTPRequestHandler):\n"
+                " def do_GET(self):\n"
+                "  self.send_response(200 if self.path == '/healthz' else 404); self.end_headers(); self.wfile.write(b'OK' if self.path == '/healthz' else b'Not found')\n"
+                " def log_message(self, *args): pass\n"
+                "def main():\n"
+                " p = subprocess.Popen([sys.executable, ENTRY], env=os.environ.copy())\n"
+                " threading.Thread(target=lambda: HTTPServer(('0.0.0.0', int(os.getenv('PORT','10000'))), H).serve_forever(), daemon=True).start()\n"
+                " raise SystemExit(p.wait())\n"
+                "if __name__ == '__main__': main()\n"
+            )
+            normalized["xenomaker_runner.py"] = runner
+            for path, content in normalized.items():
+                put = await client.put("https://api.github.com/repos/" + full_name + "/contents/" + path,
+                    headers=headers, json={"message": "Add " + path, "content": base64.b64encode(content.encode("utf-8")).decode("ascii")})
+                put.raise_for_status()
+            render_headers = {"Authorization": "Bearer " + render_key, "Accept": "application/json", "Content-Type": "application/json"}
+            service_payload = {
+                "type": "web_service", "name": repo_name, "ownerId": owner_id,
+                "repo": repo_data["html_url"], "branch": "main", "autoDeployTrigger": "off",
+                "envVars": [{"key": "BOT_TOKEN", "value": token}, {"key": "TELEGRAM_BOT_TOKEN", "value": token}],
+                "serviceDetails": {"runtime": "python", "plan": "free", "region": "frankfurt", "numInstances": 1,
+                    "envSpecificDetails": {"buildCommand": "pip install -r requirements.txt", "startCommand": "python xenomaker_runner.py"}}
+            }
+            render_res = await client.post("https://api.render.com/v1/services", headers=render_headers, json=service_payload)
+            if render_res.status_code >= 400:
+                log.error("Render service create failed: %s", render_res.text[:1000])
+                raise web.HTTPBadGateway(text="GitHub repository yaratildi, ammo Render xizmatini yaratolmadi. Render API ruxsatlari yoki GitHub ulanishini tekshiring.")
+            service_data = render_res.json()
+    except web.HTTPException:
+        raise
+    except httpx.HTTPStatusError as exc:
+        log.exception("GitHub/Render deploy HTTP error")
+        if exc.response.status_code in (401, 403):
+            raise web.HTTPPreconditionRequired(text="GitHub yoki Render ruxsati yetarli emas. GitHub’ni repo ruxsati bilan qayta ulang va Render API ruxsatini tekshiring.")
+        raise web.HTTPBadGateway(text="GitHub yoki Render deploy xizmati xatolik qaytardi.")
+    except Exception:
+        log.exception("Project deploy failed")
+        raise web.HTTPBadGateway(text="Botni ishga tushirishda xatolik yuz berdi.")
+
+    service = service_data.get("service", service_data)
+    project["github_repo"] = repo_data.get("html_url", "")
+    project["render_service_id"] = service.get("id", "")
+    project["render_url"] = (service.get("serviceDetails") or {}).get("url", "") or service.get("url", "")
+    project["deploy_status"] = "creating"
+    await request.app["telegram_app"].update_persistence()
+    return web.json_response({"ok": True, "repo": project["github_repo"], "url": project["render_url"],
+                              "service_id": project["render_service_id"], "status": "creating"})
+
+
 async def api_download(request):
     user_id = api_user(request)
     try:
@@ -937,6 +1087,7 @@ async def run_server(telegram_app):
     server.router.add_delete("/api/bots/{bot_id}", api_bots_delete)
     server.router.add_post("/api/create", api_create)
     server.router.add_post("/api/ai", api_refine)
+    server.router.add_post("/api/deploy/{index}", api_deploy_project)
     server.router.add_get("/api/download/{index}", api_download)
     runner = web.AppRunner(server)
     await runner.setup()
