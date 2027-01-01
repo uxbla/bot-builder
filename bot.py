@@ -100,6 +100,21 @@ async def init_db():
         PRIMARY KEY(bot_id,user_id))""")
     await db.execute("""CREATE TABLE IF NOT EXISTS bot_admins(
         bot_id INTEGER NOT NULL, user_id INTEGER NOT NULL, PRIMARY KEY(bot_id,user_id))""")
+    await db.execute("""CREATE TABLE IF NOT EXISTS catalog_items(
+        item_id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL,
+        title TEXT NOT NULL, description TEXT DEFAULT '', price TEXT DEFAULT '',
+        file_id TEXT DEFAULT '', file_type TEXT DEFAULT '', created_at TEXT)""")
+    await db.execute("""CREATE TABLE IF NOT EXISTS shop_orders(
+        order_id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL,
+        user_id INTEGER NOT NULL, item_id INTEGER NOT NULL, status TEXT DEFAULT 'new',
+        created_at TEXT)""")
+    await db.execute("""CREATE TABLE IF NOT EXISTS friend_profiles(
+        bot_id INTEGER NOT NULL, user_id INTEGER NOT NULL, display_name TEXT NOT NULL,
+        interests TEXT NOT NULL, bio TEXT DEFAULT '', created_at TEXT,
+        PRIMARY KEY(bot_id,user_id))""")
+    await db.execute("""CREATE TABLE IF NOT EXISTS friend_blocks(
+        bot_id INTEGER NOT NULL, user_id INTEGER NOT NULL, blocked_id INTEGER NOT NULL,
+        PRIMARY KEY(bot_id,user_id,blocked_id))""")
     await db.commit()
 
 def encrypt_token(token: str) -> str:
@@ -132,63 +147,392 @@ async def get_owned_bot(owner_id: int, bot_id: int):
     cur = await db.execute("SELECT bot_id,owner_id,username,name,kind,token_enc,active,greeting,required_channel FROM bots WHERE bot_id=? AND owner_id=?", (bot_id, owner_id))
     return await cur.fetchone()
 
+def template_keyboard(kind: str):
+    layouts = {
+        "music": [["🎧 Musiqa katalogi", "🔎 Qidirish"], ["ℹ️ Loyiha haqida"]],
+        "movie": [["🎬 Filmlar katalogi", "🔎 Qidirish"], ["🗂 Janrlar", "ℹ️ Loyiha haqida"]],
+        "shop": [["🛍 Mahsulotlar", "🛒 Buyurtmalarim"], ["📞 Aloqa", "ℹ️ Do‘kon haqida"]],
+        "friends": [["👤 Profil yaratish", "🔎 Do‘stlarni ko‘rish"], ["🛡 Maxfiylik", "ℹ️ Qoidalar"]]
+    }
+    return ReplyKeyboardMarkup(
+        keyboard=[[KeyboardButton(text=item) for item in line] for line in layouts.get(kind, [["ℹ️ Ma’lumot"]])],
+        resize_keyboard=True, is_persistent=True
+    )
+
+
+def template_intro(kind: str):
+    intros = {
+        "music": "🎧 MUSIQA STUDIYASI\n\nSevimli audio materiallaringizni tartibli katalogdan toping.\n\n• Audio katalog va qidiruv\n• Har bir trek uchun tavsif\n• Yangi materiallar muntazam qo‘shiladi",
+        "movie": "🎬 KINO KATALOGI\n\nRuxsat etilgan video materiallarni yagona katalogda toping.\n\n• Film va videolar katalogi\n• Janrlar bo‘yicha saralash\n• Qisqa tavsif va qidiruv",
+        "shop": "🛍 ONLAYN DO‘KON\n\nMahsulotlarni ko‘ring va buyurtmangizni Telegram orqali yuboring.\n\n• Mahsulotlar katalogi\n• Narx va tavsiflar\n• Buyurtma holatini do‘kon egasi bilan aniqlash",
+        "friends": "👥 QIZIQISHLAR JAMOASI\n\nUmumiy qiziqishlar asosida yangi tanishlar toping.\n\n• O‘zingiz haqingizda qisqa profil\n• Qiziqishlar bo‘yicha tanishuv\n• Bloklash va maxfiylik boshqaruvi\n\nShaxsiy yoki maxfiy ma’lumotlarni profilingizga yozmang."
+    }
+    return intros.get(kind, "Xush kelibsiz!")
+
+
+async def child_is_admin(bot_id: int, user_id: int):
+    cur = await db.execute("SELECT owner_id FROM bots WHERE bot_id=?", (bot_id,))
+    row = await cur.fetchone()
+    if row and row[0] == user_id:
+        return True
+    cur = await db.execute("SELECT 1 FROM bot_admins WHERE bot_id=? AND user_id=?", (bot_id, user_id))
+    return await cur.fetchone() is not None
+
+
 async def start_child(bot_id: int, token: str):
     if bot_id in child_tasks and not child_tasks[bot_id].done():
         return
     child = Bot(token=token)
     try:
-        await child.get_me()  # Validate token before starting a long-polling task.
+        await child.get_me()
     except TelegramUnauthorizedError:
         await child.session.close()
         raise
     dp = Dispatcher()
+    child_state: dict[int, str] = {}
+
+    async def record_user(message: Message):
+        if message.from_user:
+            await db.execute(
+                "INSERT OR IGNORE INTO bot_users(bot_id,user_id,first_seen) VALUES(?,?,?)",
+                (bot_id, message.from_user.id, datetime.now(timezone.utc).isoformat())
+            )
+            await db.commit()
 
     async def child_start(message: Message):
         if not message.from_user or message.chat.type != "private":
             return
-        row = await db.execute("SELECT greeting,required_channel,active FROM bots WHERE bot_id=?", (bot_id,))
+        await record_user(message)
+        row = await db.execute("SELECT greeting,required_channel,active,kind FROM bots WHERE bot_id=?", (bot_id,))
         settings = await row.fetchone()
         if not settings or not settings[2]:
-            await message.answer("Bu bot vaqtincha to‘xtatilgan.")
+            await message.answer("Bot vaqtincha to‘xtatilgan.")
             return
-        await db.execute("INSERT OR IGNORE INTO bot_users(bot_id,user_id,first_seen) VALUES(?,?,?)",
-                         (bot_id, message.from_user.id, datetime.now(timezone.utc).isoformat()))
-        await db.commit()
         channel = settings[1]
         if channel:
             try:
                 member = await child.get_chat_member(channel, message.from_user.id)
                 if member.status not in ("member", "administrator", "creator"):
-                    await message.answer(f"Botdan foydalanish uchun {channel} kanaliga obuna bo‘ling.")
+                    await message.answer(
+                        f"Botdan foydalanish uchun {channel} kanaliga obuna bo‘ling.",
+                        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                            InlineKeyboardButton(text="🔄 Obunani tekshirish", callback_data="check_subscription")
+                        ]])
+                    )
                     return
             except Exception:
                 await message.answer("Obunani tekshirib bo‘lmadi. Kanal username va bot adminligini tekshiring.")
                 return
-        await message.answer(settings[0] or "Assalomu alaykum! Botimizga xush kelibsiz.")
+        greeting = settings[0] or template_intro(settings[3])
+        await message.answer(greeting, reply_markup=template_keyboard(settings[3]))
+
+    async def show_catalog(message: Message, search: str = ""):
+        cur = await db.execute(
+            "SELECT item_id,title,description,price FROM catalog_items "
+            "WHERE bot_id=? AND (title LIKE ? OR description LIKE ?) ORDER BY item_id DESC LIMIT 20",
+            (bot_id, f"%{search}%", f"%{search}%")
+        )
+        rows = await cur.fetchall()
+        if not rows:
+            await message.answer("Katalog hozircha bo‘sh. Yangi materiallar qo‘shilishi bilan shu yerda ko‘rinadi.")
+            return
+        buttons = []
+        for item_id, title, description, price in rows:
+            label = title[:35] + (f" · {price}" if price else "")
+            buttons.append([InlineKeyboardButton(text=label[:60], callback_data=f"item:{item_id}")])
+        await message.answer(
+            f"📚 KATALOG  |  {len(rows)} ta natija\nKerakli bo‘limni tanlang:",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons)
+        )
+
+    async def child_admin(message: Message):
+        if not message.from_user or not await child_is_admin(bot_id, message.from_user.id):
+            await message.answer("Bu bo‘lim faqat bot administratorlari uchun.")
+            return
+        total = await db.execute("SELECT COUNT(*) FROM bot_users WHERE bot_id=?", (bot_id,))
+        users = (await total.fetchone())[0]
+        items = await db.execute("SELECT COUNT(*) FROM catalog_items WHERE bot_id=?", (bot_id,))
+        item_count = (await items.fetchone())[0]
+        orders = await db.execute("SELECT COUNT(*) FROM shop_orders WHERE bot_id=? AND status='new'", (bot_id,))
+        order_count = (await orders.fetchone())[0]
+        await message.answer(
+            "⚙️ BOT BOSHQARUVI\n\n"
+            f"👥 Foydalanuvchilar: {users}\n"
+            f"📦 Katalog elementlari: {item_count}\n"
+            f"🧾 Yangi buyurtmalar: {order_count}\n\n"
+            "Material qo‘shish: /additem\n"
+            "Buyurtmalarni ko‘rish: /orders\n"
+            "Yordam: /help"
+        )
+
+    async def add_item(message: Message):
+        if not message.from_user or not await child_is_admin(bot_id, message.from_user.id):
+            await message.answer("Bu amal faqat bot administratorlari uchun.")
+            return
+        child_state[message.from_user.id] = "add_item"
+        await message.answer(
+            "Yangi katalog elementi yuboring.\n\n"
+            "Musiqa botida audio, kino botida video, do‘konda mahsulot rasmi yoki matn yuboring.\n"
+            "Xabar izohini quyidagi tartibda yozing:\n"
+            "Nomi | Tavsif | Narx (ixtiyoriy)\n\n"
+            "Bekor qilish: /cancel"
+        )
+
+    async def child_media(message: Message):
+        if not message.from_user or child_state.get(message.from_user.id) != "add_item":
+            return
+        if not await child_is_admin(bot_id, message.from_user.id):
+            child_state.pop(message.from_user.id, None)
+            return
+        media = message.audio or message.video or message.photo[-1] if message.photo else None
+        if message.audio:
+            media, file_type = message.audio, "audio"
+        elif message.video:
+            media, file_type = message.video, "video"
+        elif message.photo:
+            media, file_type = message.photo[-1], "photo"
+        else:
+            media, file_type = None, ""
+        raw = (message.caption or message.text or "").strip()
+        parts = [part.strip() for part in raw.split("|", 2)]
+        title = parts[0] if parts and parts[0] else "Nomsiz material"
+        description = parts[1] if len(parts) > 1 else ""
+        price = parts[2] if len(parts) > 2 else ""
+        if not media and not raw:
+            await message.answer("Matn yoki media yuboring. Format: Nomi | Tavsif | Narx")
+            return
+        await db.execute(
+            "INSERT INTO catalog_items(bot_id,title,description,price,file_id,file_type,created_at) VALUES(?,?,?,?,?,?,?)",
+            (bot_id, title[:120], description[:700], price[:40], media.file_id if media else "", file_type,
+             datetime.now(timezone.utc).isoformat())
+        )
+        await db.commit()
+        child_state.pop(message.from_user.id, None)
+        await message.answer(f"✅ «{title[:100]}» katalogga qo‘shildi.", reply_markup=template_keyboard(
+            (await (await db.execute("SELECT kind FROM bots WHERE bot_id=?", (bot_id,))).fetchone())[0]
+        ))
 
     async def child_text(message: Message):
         if not message.from_user or message.chat.type != "private":
             return
-        await db.execute("INSERT OR IGNORE INTO bot_users(bot_id,user_id,first_seen) VALUES(?,?,?)",
-                         (bot_id, message.from_user.id, datetime.now(timezone.utc).isoformat()))
-        await db.commit()
+        await record_user(message)
+        uid = message.from_user.id
+        text_value = (message.text or "").strip()
         row = await db.execute("SELECT kind,active FROM bots WHERE bot_id=?", (bot_id,))
         info = await row.fetchone()
         if not info or not info[1]:
             await message.answer("Bot vaqtincha to‘xtatilgan.")
             return
         kind = info[0]
-        replies = {
-            "music": "Musiqa katalogi hozircha bo‘sh. Admin audio fayllarni qo‘shishi mumkin.",
-            "movie": "Kino katalogi hozircha bo‘sh. Faqat ruxsat etilgan videolar joylanadi.",
-            "friends": "Qiziqishlaringizni yozing. Shaxsiy ma’lumotlaringizni ommaga yubormang.",
-            "shop": "Do‘kon katalogi hozircha bo‘sh. Mahsulotlar tez orada qo‘shiladi."
-        }
-        await message.answer(replies.get(kind, "Xabaringiz qabul qilindi."))
+        if child_state.get(uid) == "add_item":
+            await child_media(message)
+            return
+        if child_state.get(uid) == "search":
+            child_state.pop(uid, None)
+            await show_catalog(message, text_value[:100])
+            return
+        if child_state.get(uid) == "friend_profile":
+            parts = [part.strip() for part in text_value.split("|", 2)]
+            if len(parts) < 2 or not parts[0] or not parts[1]:
+                await message.answer("Format: Ismingiz | Qiziqishlaringiz | Qisqa bio (ixtiyoriy)")
+                return
+            await db.execute(
+                "INSERT INTO friend_profiles(bot_id,user_id,display_name,interests,bio,created_at) VALUES(?,?,?,?,?,?) "
+                "ON CONFLICT(bot_id,user_id) DO UPDATE SET display_name=excluded.display_name,interests=excluded.interests,bio=excluded.bio",
+                (bot_id, uid, parts[0][:60], parts[1][:180], parts[2][:300] if len(parts) > 2 else "",
+                 datetime.now(timezone.utc).isoformat())
+            )
+            await db.commit()
+            child_state.pop(uid, None)
+            await message.answer("✅ Profilingiz saqlandi. Uni /find orqali ko‘rish mumkin.", reply_markup=template_keyboard(kind))
+            return
+        if text_value in ("🎧 Musiqa katalogi", "🎬 Filmlar katalogi", "🛍 Mahsulotlar"):
+            await show_catalog(message)
+        elif text_value == "🔎 Qidirish":
+            child_state[uid] = "search"
+            await message.answer("Qidiriladigan nom yoki kalit so‘zni yuboring. Bekor qilish: /cancel")
+        elif text_value == "🗂 Janrlar":
+            await show_catalog(message)
+        elif text_value == "🛒 Buyurtmalarim":
+            cur = await db.execute(
+                "SELECT o.order_id,i.title,o.status,o.created_at FROM shop_orders o "
+                "JOIN catalog_items i ON i.item_id=o.item_id WHERE o.bot_id=? AND o.user_id=? ORDER BY o.order_id DESC LIMIT 10",
+                (bot_id, uid)
+            )
+            rows = await cur.fetchall()
+            if not rows:
+                await message.answer("Sizda hali buyurtmalar yo‘q.")
+            else:
+                lines = ["📦 BUYURTMALARIM"]
+                lines.extend([f"#{oid} · {title} · {status}" for oid, title, status, created in rows])
+                await message.answer("\n".join(lines))
+        elif text_value == "📞 Aloqa":
+            cur = await db.execute("SELECT owner_id FROM bots WHERE bot_id=?", (bot_id,))
+            owner = (await cur.fetchone())[0]
+            await message.answer(f"Do‘kon egasiga murojaat qilish uchun: Telegram ID {owner}")
+        elif text_value == "👤 Profil yaratish" or text_value == "/profile":
+            child_state[uid] = "friend_profile"
+            await message.answer("Profil ma’lumotlarini yuboring:\nIsmingiz | Qiziqishlaringiz | Qisqa bio (ixtiyoriy)\n\nOchiq joylanadigan ma’lumotlarni ehtiyotkorlik bilan tanlang.")
+        elif text_value in ("🔎 Do‘stlarni ko‘rish", "/find"):
+            cur = await db.execute(
+                "SELECT user_id,display_name,interests,bio FROM friend_profiles "
+                "WHERE bot_id=? AND user_id!=? ORDER BY created_at DESC LIMIT 20",
+                (bot_id, uid)
+            )
+            profiles = await cur.fetchall()
+            shown = 0
+            for profile_id, display_name, interests, bio in profiles:
+                blocked = await db.execute(
+                    "SELECT 1 FROM friend_blocks WHERE bot_id=? AND ((user_id=? AND blocked_id=?) OR (user_id=? AND blocked_id=?))",
+                    (bot_id, uid, profile_id, profile_id, uid)
+                )
+                if await blocked.fetchone():
+                    continue
+                await message.answer(
+                    f"👤 {display_name}\n⭐ Qiziqishlar: {interests}\n{bio or ''}",
+                    reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                        InlineKeyboardButton(text="🚫 Profilni yashirish", callback_data=f"block:{profile_id}")
+                    ]])
+                )
+                shown += 1
+                if shown >= 10:
+                    break
+            if not shown:
+                await message.answer("Hozircha ko‘rsatish uchun profil yo‘q.")
+        elif text_value == "🛡 Maxfiylik":
+            await message.answer("Maxfiylik: faqat o‘zingiz yuborgan profil matni ko‘rinadi. Profilingizni o‘chirish uchun /deleteprofile, boshqa profilni yashirish uchun «Profilni yashirish» tugmasini bosing.")
+        elif text_value == "ℹ️ Qoidalar":
+            await message.answer("Qoidalar:\n• Hurmat bilan muloqot qiling.\n• Shaxsiy ma’lumot va manzillarni ulashmang.\n• Noqulay xabarlarni bloklang va bot egasiga xabar bering.")
+        elif text_value in ("ℹ️ Loyiha haqida", "ℹ️ Do‘kon haqida"):
+            await message.answer(template_intro(kind))
+        else:
+            await message.answer("Menyudan kerakli bo‘limni tanlang.", reply_markup=template_keyboard(kind))
+
+    async def child_command_profile(message: Message):
+        if message.from_user:
+            child_state[message.from_user.id] = "friend_profile"
+            await message.answer("Format: Ismingiz | Qiziqishlaringiz | Qisqa bio (ixtiyoriy)")
+
+    async def child_find(message: Message):
+        if message.from_user:
+            await child_text(message)
+
+    async def child_delete_profile(message: Message):
+        if message.from_user:
+            await db.execute("DELETE FROM friend_profiles WHERE bot_id=? AND user_id=?", (bot_id, message.from_user.id))
+            await db.commit()
+            await message.answer("Profilingiz o‘chirildi.")
+
+    async def child_orders(message: Message):
+        if not message.from_user or not await child_is_admin(bot_id, message.from_user.id):
+            await message.answer("Bu bo‘lim faqat administratorlar uchun.")
+            return
+        cur = await db.execute(
+            "SELECT o.order_id,o.user_id,i.title,o.created_at FROM shop_orders o "
+            "JOIN catalog_items i ON i.item_id=o.item_id WHERE o.bot_id=? AND o.status='new' ORDER BY o.order_id DESC LIMIT 20",
+            (bot_id,)
+        )
+        rows = await cur.fetchall()
+        if not rows:
+            await message.answer("Yangi buyurtmalar yo‘q.")
+            return
+        for order_id, user_id, title, created in rows:
+            await message.answer(
+                f"🧾 Buyurtma #{order_id}\nMahsulot: {title}\nMijoz ID: {user_id}\nSana: {created[:16]}",
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                    InlineKeyboardButton(text="✅ Qabul qilindi", callback_data=f"orderdone:{order_id}")
+                ]])
+            )
+
+    async def child_callback(call: CallbackQuery):
+        data = call.data or ""
+        if data == "check_subscription":
+            row = await db.execute("SELECT required_channel FROM bots WHERE bot_id=?", (bot_id,))
+            channel = (await row.fetchone())[0]
+            try:
+                member = await child.get_chat_member(channel, call.from_user.id)
+                if member.status in ("member", "administrator", "creator"):
+                    await call.message.answer("✅ Obuna tasdiqlandi.", reply_markup=template_keyboard(
+                        (await (await db.execute("SELECT kind FROM bots WHERE bot_id=?", (bot_id,))).fetchone())[0]
+                    ))
+                else:
+                    await call.answer("Avval kanalga obuna bo‘ling.", show_alert=True)
+            except Exception:
+                await call.answer("Obunani tekshirib bo‘lmadi.", show_alert=True)
+        elif data.startswith("item:"):
+            item_id = int(data.split(":", 1)[1])
+            cur = await db.execute(
+                "SELECT title,description,price,file_id,file_type FROM catalog_items WHERE bot_id=? AND item_id=?",
+                (bot_id, item_id)
+            )
+            item = await cur.fetchone()
+            if item:
+                title, description, price, file_id, file_type = item
+                details = f"**{title}**\n{description or ''}"
+                if price:
+                    details += f"\nNarx: {price}"
+                if file_id and file_type == "audio":
+                    await call.message.answer_audio(file_id, caption=details)
+                elif file_id and file_type == "video":
+                    await call.message.answer_video(file_id, caption=details)
+                elif file_id and file_type == "photo":
+                    await call.message.answer_photo(file_id, caption=details)
+                else:
+                    await call.message.answer(details)
+                kind_cur = await db.execute("SELECT kind FROM bots WHERE bot_id=?", (bot_id,))
+                kind = (await kind_cur.fetchone())[0]
+                if kind == "shop":
+                    await call.message.answer(
+                        "Ushbu mahsulotga buyurtma berasizmi?",
+                        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                            InlineKeyboardButton(text="🛒 Buyurtma berish", callback_data=f"order:{item_id}")
+                        ]])
+                    )
+        elif data.startswith("order:"):
+            item_id = int(data.split(":", 1)[1])
+            cur = await db.execute("SELECT title FROM catalog_items WHERE bot_id=? AND item_id=?", (bot_id, item_id))
+            item = await cur.fetchone()
+            if item:
+                await db.execute(
+                    "INSERT INTO shop_orders(bot_id,user_id,item_id,created_at) VALUES(?,?,?,?)",
+                    (bot_id, call.from_user.id, item_id, datetime.now(timezone.utc).isoformat())
+                )
+                await db.commit()
+                owner_cur = await db.execute("SELECT owner_id FROM bots WHERE bot_id=?", (bot_id,))
+                owner_id = (await owner_cur.fetchone())[0]
+                username = f"@{call.from_user.username}" if call.from_user.username else "Username yo‘q"
+                await child.send_message(owner_id, f"🧾 Yangi buyurtma\nMahsulot: {item[0]}\nMijoz: {username}\nBuyurtma bot ichida saqlandi.")
+                await call.message.answer("✅ Buyurtma qabul qilindi. Do‘kon egasi siz bilan bog‘lanadi.")
+        elif data.startswith("block:"):
+            blocked_id = int(data.split(":", 1)[1])
+            if blocked_id != call.from_user.id:
+                await db.execute("INSERT OR IGNORE INTO friend_blocks(bot_id,user_id,blocked_id) VALUES(?,?,?)",
+                                 (bot_id, call.from_user.id, blocked_id))
+                await db.commit()
+                await call.message.edit_reply_markup(reply_markup=None)
+                await call.answer("Profil yashirildi.")
+        elif data.startswith("orderdone:"):
+            if not await child_is_admin(bot_id, call.from_user.id):
+                await call.answer("Ruxsat yo‘q", show_alert=True)
+                return
+            order_id = int(data.split(":", 1)[1])
+            await db.execute("UPDATE shop_orders SET status='accepted' WHERE bot_id=? AND order_id=?", (bot_id, order_id))
+            await db.commit()
+            await call.message.edit_reply_markup(reply_markup=None)
+            await call.answer("Buyurtma qabul qilindi.")
+        await call.answer()
 
     dp.message.register(child_start, CommandStart())
+    dp.message.register(child_admin, Command("admin"))
+    dp.message.register(add_item, Command("additem"))
+    dp.message.register(child_orders, Command("orders"))
+    dp.message.register(child_command_profile, Command("profile"))
+    dp.message.register(child_find, Command("find"))
+    dp.message.register(child_delete_profile, Command("deleteprofile"))
+    dp.message.register(cancel, Command("cancel"))
+    dp.message.register(child_media, F.audio | F.video | F.photo)
     dp.message.register(child_text, F.text)
-    # Polling and webhook cannot run at the same time. Clear any old webhook first.
+    dp.callback_query.register(child_callback)
     await child.delete_webhook(drop_pending_updates=False)
     task = asyncio.create_task(dp.start_polling(child, allowed_updates=dp.resolve_used_update_types()))
     child_bots[bot_id] = child
