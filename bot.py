@@ -887,7 +887,7 @@ async def on_text(message: Message):
         await cmd_bots(message)
     elif text == t["ai"] or text in ("🧠 AI yordamchi", "🧠 AI-помощник", "🧠 AI assistant"):
         user_state[message.from_user.id] = ("ai", None)
-        await message.answer("🧠 XenoMaker AI\\n\\nBot yaratish, tahrirlash, sozlash yoki xatolarni tushuntirish bo‘yicha savolingizni yozing. Bekor qilish: /cancel", reply_markup=main_menu(lang))
+        await message.answer("🧠 XenoMaker AI\n\nBot yaratish, tahrirlash, sozlash yoki xatolarni tushuntirish bo‘yicha savolingizni yozing. Bekor qilish: /cancel", reply_markup=main_menu(lang))
     elif text == t["help"] or text == "📖 Qo‘llanma":
         await message.answer(t["guide"] + "\n" + t["guide_text"], reply_markup=main_menu(lang))
     elif text == t["profile"] or text == "👤 Profilim":
