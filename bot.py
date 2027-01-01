@@ -5,6 +5,7 @@ import re
 from datetime import datetime, timezone
 
 import aiosqlite
+from aiohttp import web
 from cryptography.fernet import Fernet, InvalidToken
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import CommandStart, Command
@@ -474,12 +475,22 @@ async def main():
     dp.message.register(managed_bot_created, F.managed_bot_created)
     dp.message.register(on_text, F.text)
     dp.callback_query.register(on_callback)
+    app = web.Application()
+    async def health(request):
+        return web.json_response({"ok": True, "service": "xenomaker-manager"})
+    app.router.add_get("/", health)
+    app.router.add_get("/healthz", health)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "0.0.0.0", int(os.getenv("PORT", "10000")))
+    await site.start()
     await load_children()
     try:
         await dp.start_polling(manager, allowed_updates=dp.resolve_used_update_types())
     finally:
         for bot_id in list(child_tasks):
             await stop_child(bot_id)
+        await runner.cleanup()
         await manager.session.close()
         if db:
             await db.close()
