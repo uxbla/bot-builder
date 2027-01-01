@@ -233,21 +233,42 @@ async def start_child(bot_id: int, token: str):
         await message.answer(greeting, reply_markup=template_keyboard(settings[3], bot_id))
 
     async def show_catalog(message: Message, search: str = ""):
+        # Search in Python so Uzbek letters, apostrophes and mixed letter case work consistently.
         cur = await db.execute(
             "SELECT item_id,title,description,price FROM catalog_items "
-            "WHERE bot_id=? AND (title LIKE ? OR description LIKE ?) ORDER BY item_id DESC LIMIT 20",
-            (bot_id, f"%{search}%", f"%{search}%")
+            "WHERE bot_id=? ORDER BY item_id DESC LIMIT 1000",
+            (bot_id,)
         )
-        rows = await cur.fetchall()
+        all_rows = await cur.fetchall()
+        query = " ".join((search or "").casefold().split())
+        if query:
+            terms = [term for term in re.findall(r"[\\w‘’ʻʼ'-]+", query, flags=re.UNICODE) if term]
+            rows = []
+            for row in all_rows:
+                haystack = " ".join((row[1] or "", row[2] or "")).casefold()
+                normalized = " ".join(haystack.split())
+                if all(term in normalized for term in terms):
+                    rows.append(row)
+                if len(rows) >= 20:
+                    break
+        else:
+            rows = all_rows[:20]
         if not rows:
-            await message.answer("Katalog hozircha bo‘sh. Yangi materiallar qo‘shilishi bilan shu yerda ko‘rinadi.")
+            if not all_rows:
+                answer = "Katalog hozircha bo‘sh. Admin /additem orqali audio qo‘shishi kerak."
+            else:
+                answer = f"«{search[:80]}» bo‘yicha natija topilmadi. Boshqa kalit so‘z bilan qidiring."
+            await message.answer(answer, reply_markup=template_keyboard(
+                (await (await db.execute("SELECT kind FROM bots WHERE bot_id=?", (bot_id,))).fetchone())[0], bot_id
+            ))
             return
         buttons = []
         for item_id, title, description, price in rows:
             label = title[:35] + (f" · {price}" if price else "")
             buttons.append([InlineKeyboardButton(text=label[:60], callback_data=f"item:{item_id}")])
         await message.answer(
-            f"📚 KATALOG  |  {len(rows)} ta natija\nKerakli bo‘limni tanlang:",
+            (f"🔎 «{search[:60]}» bo‘yicha {len(rows)} ta natija" if query else f"📚 KATALOG | {len(rows)} ta material")
+            + "\\nMaterialni ochish uchun tanlang:",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons)
         )
 
@@ -334,6 +355,10 @@ async def start_child(bot_id: int, token: str):
             await child_media(message)
             return
         if child_state.get(uid) == "search":
+            if text_value in ("❌ Bekor qilish", "/cancel"):
+                child_state.pop(uid, None)
+                await message.answer("Qidiruv bekor qilindi.", reply_markup=template_keyboard(kind, bot_id))
+                return
             child_state.pop(uid, None)
             await show_catalog(message, text_value[:100])
             return
@@ -356,7 +381,7 @@ async def start_child(bot_id: int, token: str):
             await show_catalog(message)
         elif text_value == "🔎 Qidirish":
             child_state[uid] = "search"
-            await message.answer("Qidiriladigan nom yoki kalit so‘zni yuboring. Bekor qilish: /cancel")
+            await message.answer("Qo‘shiq nomi, ijrochi yoki tavsifdan kalit so‘z yuboring. Bir nechta so‘z yozsangiz, hammasi qidiriladi. Bekor qilish: /cancel")
         elif text_value == "🗂 Janrlar":
             await show_catalog(message)
         elif text_value == "🛒 Buyurtmalarim":
@@ -573,6 +598,16 @@ async def start_child(bot_id: int, token: str):
     dp.message.register(child_admin, Command("admin"))
     dp.message.register(add_item, Command("additem"))
     dp.message.register(child_orders, Command("orders"))
+    async def child_search_command(message: Message):
+        if not message.from_user:
+            return
+        query = (message.text or "").partition(" ")[2].strip()
+        if query:
+            await show_catalog(message, query[:100])
+        else:
+            child_state[message.from_user.id] = "search"
+            await message.answer("Qidirish uchun nom yoki kalit so‘zni yuboring. Bekor qilish: /cancel")
+    dp.message.register(child_search_command, Command("search"))
     dp.message.register(child_command_profile, Command("profile"))
     dp.message.register(child_find, Command("find"))
     dp.message.register(child_delete_profile, Command("deleteprofile"))
