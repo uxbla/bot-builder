@@ -1234,16 +1234,16 @@ button,input{font:inherit}button{cursor:pointer}.top{max-width:1050px;margin:aut
 <div class="search-wrap"><span>⌕</span><input class="search" id="search" placeholder="Qo‘shiq, ijrochi yoki trekni qidiring..." aria-label="Musiqa qidirish"></div>
 <div class="filters"><button class="filter active" data-tab="home">Barchasi</button><button class="filter" data-tab="liked">Sevimlilar</button><button class="filter" data-tab="library">Kutubxona</button></div>
 <div class="section-head"><h2 id="featureTitle">Kayfiyatingizga mos</h2><span id="trackCount"></span></div><div class="feature-grid" id="features"></div>
-<div class="section-head"><h2 id="listTitle">Barcha treklar</h2><span>YANGI QO‘SHILGANLAR</span></div><div class="track-list" id="content"></div></main>
+<div class="section-head"><h2 id="listTitle">Barcha treklar</h2><span>YANGI QO‘SHILGANLAR</span></div><div class="track-list" id="content"></div><button class="filter" id="loadMore" style="display:block;margin:18px auto" hidden>Yana qo‘shiqlarni yuklash</button></main>
 <div class="player"><div class="player-inner"><div class="now"><div class="now-art">♫</div><div class="now-info"><b id="playingTitle">Trek tanlanmagan</b><small id="playingArtist">XenoMaker Music</small></div></div><div><div class="controls"><button class="icon-btn" id="prevBtn" aria-label="Oldingi trek">|◀</button><button class="main-play" id="playBtn" aria-label="Ijro etish">▶</button><button class="icon-btn" id="nextBtn" aria-label="Keyingi trek">▶|</button></div><div class="time-row progress-wrap"><span id="elapsed">0:00</span><input class="progress" id="progress" type="range" min="0" max="100" value="0"><span id="duration">0:00</span></div></div><div class="volume-wrap"><input class="volume" id="volume" type="range" min="0" max="1" step=".01" value=".85"></div></div><audio id="audio" preload="metadata"></audio></div>
 <script>
 const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();const botId=Number(new URLSearchParams(location.search).get('bot_id'));
 const content=document.getElementById('content'),features=document.getElementById('features'),search=document.getElementById('search'),audio=document.getElementById('audio'),progress=document.getElementById('progress');
-let state={items:[],archiveItems:[],liked:[],tab:'home',queue:[],current:-1,blobUrl:null};
+let state={items:[],archiveItems:[],liked:[],tab:'home',queue:[],current:-1,blobUrl:null,archivePage:0,archiveTotal:0,archiveQuery:''};
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function fmt(n){if(!Number.isFinite(n))return '0:00';return Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0');}
 async function api(action,extra={}){const r=await fetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bot_id:botId,init_data:tg?.initData||'',action,...extra})});const d=await r.json();if(!r.ok)throw Error(d.error||'So‘rov bajarilmadi');return d;}
-async function loadArchive(query=''){try{const r=await fetch('/api/music/catalog',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bot_id:botId,init_data:tg?.initData||'',query})});const d=await r.json();if(!r.ok)throw Error(d.error||'Ochiq katalog yuklanmadi');state.archiveItems=(d.items||[]).map((x,i)=>({...x,item_id:-(i+1),has_audio:true,archive:true}));draw();}catch(e){state.archiveItems=[];draw();if(query)tg?.showAlert(e.message);}}
+async function loadArchive(query='',page=1){try{const r=await fetch('/api/music/catalog',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bot_id:botId,init_data:tg?.initData||'',query,page})});const d=await r.json();if(!r.ok)throw Error(d.error||'Ochiq katalog yuklanmadi');if(page===1){state.archiveItems=[];state.archiveQuery=query;}const offset=(page-1)*50;state.archiveItems.push(...(d.items||[]).map((x,i)=>({...x,item_id:-(offset+i+1),has_audio:true,archive:true})));state.archivePage=page;state.archiveTotal=Number(d.total||0);const more=document.getElementById('loadMore');more.hidden=state.archiveItems.length>=state.archiveTotal||!d.items?.length;more.textContent='Yana qo‘shiqlarni yuklash';draw();}catch(e){if(page===1)state.archiveItems=[];draw();tg?.showAlert(e.message);}}
 function visibleItems(){const q=search.value.trim().toLocaleLowerCase();let list=[...state.items,...(state.archiveItems||[])].filter(x=>x.has_audio&&(x.title+' '+x.description).toLocaleLowerCase().includes(q));if(state.tab!=='home')list=list.filter(x=>!x.archive&&state.liked.includes(x.item_id));return list;}
 function draw(){const list=visibleItems();document.getElementById('trackCount').textContent=list.length+' ta trek';document.getElementById('featureTitle').textContent=state.tab==='home'?'Kayfiyatingizga mos':'Sizning tanlovingiz';document.getElementById('listTitle').textContent=state.tab==='home'?'Barcha treklar':'Sevimli treklar';features.innerHTML='';
 const groups=[['Yangi qo‘shiqlar','Yangi qo‘shilgan treklar','a'],['Sevimli ohanglar','Siz saqlagan musiqalar','b'],['Musiqa olami','Turli ijrochilar va janrlar','c'],['Sizning kutubxonangiz','Shaxsiy tanlovingiz','d']];
@@ -1262,7 +1262,7 @@ document.getElementById('volume').oninput=e=>audio.volume=Number(e.target.value)
 audio.addEventListener('timeupdate',()=>{progress.value=audio.duration?audio.currentTime/audio.duration*100:0;document.getElementById('elapsed').textContent=fmt(audio.currentTime);document.getElementById('duration').textContent=fmt(audio.duration);});
 progress.oninput=()=>{if(audio.duration)audio.currentTime=Number(progress.value)/100*audio.duration;};
 audio.addEventListener('ended',()=>next(1));audio.addEventListener('play',()=>document.getElementById('playBtn').textContent='Ⅱ');audio.addEventListener('pause',()=>document.getElementById('playBtn').textContent='▶');
-document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));let archiveTimer=null;search.addEventListener('input',()=>{draw();clearTimeout(archiveTimer);archiveTimer=setTimeout(()=>loadArchive(search.value.trim()),450);});
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));let archiveTimer=null;search.addEventListener('input',()=>{draw();clearTimeout(archiveTimer);archiveTimer=setTimeout(()=>loadArchive(search.value.trim(),1),450);});document.getElementById('loadMore').onclick=()=>loadArchive(state.archiveQuery,state.archivePage+1);
 (async()=>{try{if(!botId)throw Error('Bot identifikatori topilmadi');const d=await api('get');state={...state,...d};state.items=state.items.filter(x=>x.has_audio);document.getElementById('trackCount').textContent=state.items.length+' ta trek';draw();await loadArchive('');}catch(e){content.innerHTML='<div class="empty">'+esc(e.message)+'</div>';}})();
 </script></body></html>"""
 
@@ -1390,7 +1390,7 @@ async def music_catalog(request):
             params = [
                 ("q", query), ("fl[]", "identifier"), ("fl[]", "title"),
                 ("fl[]", "creator"), ("fl[]", "licenseurl"),
-                ("rows", "24"), ("page", "1"), ("output", "json"),
+                ("rows", "50"), ("page", str(max(1, min(1000, int(payload.get("page", 1))))), ("output", "json"),
                 ("sort[]", "downloads desc")
             ]
             async with session.get("https://archive.org/advancedsearch.php", params=params) as response:
@@ -1450,7 +1450,7 @@ async def music_catalog(request):
 
             resolved = await asyncio.gather(*(resolve_track(doc) for doc in docs), return_exceptions=True)
             items = [item for item in resolved if isinstance(item, dict)]
-            return web.json_response({"items": items, "source": "Internet Archive", "count": len(items)})
+            return web.json_response({"items": items, "source": "Internet Archive", "count": len(items), "total": int(search_data.get("response", {}).get("numFound", 0)), "page": max(1, min(1000, int(payload.get("page", 1))))})
     except (aiohttp.ClientError, asyncio.TimeoutError):
         return web.json_response({"error": "Ochiq musiqa katalogiga ulanishda xatolik."}, status=502)
     except Exception:
