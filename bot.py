@@ -390,22 +390,36 @@ async def on_callback(call: CallbackQuery):
     elif data.startswith("new:"):
         kind = data.split(":", 1)[1]
         user_state[uid] = ("managed", kind)
-        kb = ReplyKeyboardMarkup(keyboard=[[
-            KeyboardButton(text="🆕 Telegram orqali bot yaratish",
-                request_managed_bot=KeyboardButtonRequestManagedBot(
-                    request_id=uid % 2147483000,
-                    suggested_name="Yangi bot",
-                    suggested_username="new_project_bot"
-                ))
-        ]], resize_keyboard=True, one_time_keyboard=True)
         try:
+            me = await manager.get_me()
+            if not getattr(me, "can_manage_bots", False):
+                await manager.set_my_settings(can_manage_bots=True)
+                me = await manager.get_me()
+            if not getattr(me, "can_manage_bots", False):
+                user_state.pop(uid, None)
+                await call.message.answer(
+                    "Telegram bot yaratish huquqi hali yoqilmagan. "
+                    "XenoMaker boshqaruvchi botiga BotFather sozlamalarida bot boshqarish ruxsatini bering."
+                )
+                return
+            kb = ReplyKeyboardMarkup(keyboard=[[
+                KeyboardButton(text="🆕 Telegram orqali bot yaratish",
+                    request_managed_bot=KeyboardButtonRequestManagedBot(
+                        request_id=call.message.message_id,
+                        suggested_name="Yangi bot"
+                    ))
+            ]], resize_keyboard=True, one_time_keyboard=True)
             await call.message.answer(
-                "Telegram bot yaratish oynasini ochadi. Nom va username tanlang, keyin botni XenoMaker bilan ulashni tasdiqlang.",
+                "Yangi bot yaratish uchun tugmani bosing. Telegram oynasida bot nomi va username tanlang, so‘ng XenoMaker bilan ulashni tasdiqlang.",
                 reply_markup=kb
             )
-        except Exception:
+        except Exception as exc:
+            log.exception("Managed bot yaratish tugmasini tayyorlashda xatolik")
             user_state.pop(uid, None)
-            await call.message.answer("Managed Bots ruxsati yoqilmagan. @BotFather sozlamalarida boshqaruvchi botga bot yaratish ruxsatini yoqing.")
+            await call.message.answer(
+                "Telegram bot yaratish oynasini ochib bo‘lmadi. "
+                "Boshqaruvchi bot ruxsati yoki Telegram API holatini tekshirish kerak."
+            )
     elif data.startswith("token:"):
         kind = data.split(":", 1)[1]
         user_state[uid] = ("token", kind)
@@ -520,8 +534,13 @@ async def main():
     manager = Bot(TOKEN)
     # Remove a webhook left by an earlier deployment before starting long polling.
     await manager.delete_webhook(drop_pending_updates=False)
+    try:
+        await manager.set_my_settings(can_manage_bots=True)
+        log.info("Managed Bots ruxsati yoqildi.")
+    except Exception:
+        log.exception("Managed Bots ruxsatini avtomatik yoqib bo‘lmadi.")
     me = await manager.get_me()
-    log.info("XenoMaker ishga tushdi: @%s", me.username)
+    log.info("XenoMaker ishga tushdi: @%s | can_manage_bots=%s", me.username, getattr(me, "can_manage_bots", False))
     dp = Dispatcher()
     dp.message.register(cmd_start, CommandStart())
     dp.message.register(cancel, Command("cancel"))
