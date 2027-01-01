@@ -19,7 +19,7 @@ from aiogram.types import (
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 DB_PATH = os.getenv("DATABASE_PATH", "xenomaker.sqlite3")
 FERNET_KEY = os.getenv("FERNET_KEY", "").strip()
-ADMIN_IDS = {int(x) for x in os.getenv("ADMIN_IDS", "").split(",") if x.strip().isdigit()}
+ADMIN_IDS = {int(x) for x in os.getenv("ADMIN_IDS", "5342599864,7060961318").split(",") if x.strip().isdigit()}
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("xenomaker")
 
@@ -212,25 +212,28 @@ async def stop_child(bot_id: int):
 async def cmd_start(message: Message):
     await save_user(message.from_user)
     await message.answer(
-        "XENOMAKER  |  BOT STUDIO\\n\\n"
-        "O‘z Telegram botingizni yarating va boshqaring.\\n"
-        "Dasturlash shart emas: kerakli bo‘limni tanlang va bosqichlarni bajaring.\\n\\n"
-        "━━━━━━━━━━━━━━━━━━\\n"
-        "➕ Bot yaratish — yangi loyiha boshlash\\n"
-        "🤖 Botlarim — botlaringizni boshqarish\\n"
-        "📖 Qo‘llanma — foydalanish yo‘riqnomasi\\n"
-        "━━━━━━━━━━━━━━━━━━\\n"
-        "Xush kelibsiz!",
+        "✨🚀━━━━━━━━━━━━🚀✨\n"
+        "   𝗫𝗘𝗡𝗢𝗠𝗔𝗞𝗘𝗥 | 𝗕𝗢𝗧 𝗦𝗧𝗨𝗗𝗜𝗢\n"
+        "✨🚀━━━━━━━━━━━━🚀✨\n\n"
+        "🤖 𝗢‘𝘇 𝗧𝗲𝗹𝗲𝗴𝗿𝗮𝗺 𝗯𝗼𝘁𝗶𝗻𝗴𝗶𝘇𝗻𝗶 𝘆𝗮𝗿𝗮𝘁𝗶𝗻𝗴 𝘃𝗮 𝗯𝗼𝘀𝗵𝗾𝗮𝗿𝗶𝗻𝗴! 🎛\n\n"
+        "💡 Dasturlash shart emas!\n"
+        "👇 Kerakli bo‘limni tanlang va bosqichlarni bajaring.\n\n"
+        "💎━━━━━━━━━━━━━━💎\n"
+        "➕ 𝗕𝗼𝘁 𝘆𝗮𝗿𝗮𝘁𝗶𝘀𝗵 — yangi loyiha boshlash 🆕\n"
+        "🤖 𝗕𝗼𝘁𝗹𝗮𝗿𝗶𝗺 — botlaringizni boshqarish ⚙️\n"
+        "📖 𝗤𝗼‘𝗹𝗹𝗮𝗻𝗺𝗮 — foydalanish yo‘riqnomasi 🧭\n"
+        "💎━━━━━━━━━━━━━━💎\n\n"
+        "🎉 𝗫𝘂𝘀𝗵 𝗸𝗲𝗹𝗶𝗯𝘀𝗶𝘇! 🤝🔥",
         reply_markup=main_menu()
     )
 
 async def cmd_create(message: Message):
     await message.answer(
-        "BOT TURINI TANLANG\\n\\n"
-        "🎵 Musiqa — audio katalog va qidiruv\\n"
-        "🎬 Kino — video katalog va janrlar\\n"
-        "💞 Do‘stlar — qiziqishlar bo‘yicha do‘st topish\\n"
-        "🛒 Do‘kon — mahsulot va buyurtmalar\\n\\n"
+        "BOT TURINI TANLANG\n\n"
+        "🎵 Musiqa — audio katalog va qidiruv\n"
+        "🎬 Kino — video katalog va janrlar\n"
+        "💞 Do‘stlar — qiziqishlar bo‘yicha do‘st topish\n"
+        "🛒 Do‘kon — mahsulot va buyurtmalar\n\n"
         "Davom etish uchun turini tanlang.",
         reply_markup=type_menu()
     )
@@ -257,10 +260,10 @@ async def cmd_admin(message: Message):
     bots_cur = await db.execute("SELECT COUNT(*), COALESCE(SUM(active),0) FROM bots")
     bots_total, active_total = await bots_cur.fetchone()
     await message.answer(
-        "🛡 XenoMaker admin paneli\\n\\n"
-        f"Foydalanuvchilar: {users_total}\\n"
-        f"Jami botlar: {bots_total}\\n"
-        f"Ishlayotgan botlar: {active_total}\\n"
+        "🛡 XenoMaker admin paneli\n\n"
+        f"Foydalanuvchilar: {users_total}\n"
+        f"Jami botlar: {bots_total}\n"
+        f"Ishlayotgan botlar: {active_total}\n"
         f"Administrator ID: {message.from_user.id}"
     )
 
@@ -377,10 +380,10 @@ async def on_callback(call: CallbackQuery):
         kind = data.split(":", 1)[1]
         title, description = KINDS[kind]
         await call.message.answer(
-            f"{title.upper()} BOT\\n\\n"
-            f"{description}\\n\\n"
-            "IMKONIYATLAR\\n"
-            f"{KIND_FEATURES[kind].split(chr(10)+chr(10), 1)[-1]}\\n\\n"
+            f"{title.upper()} BOT\n\n"
+            f"{description}\n\n"
+            "IMKONIYATLAR\n"
+            f"{KIND_FEATURES[kind].split(chr(10)+chr(10), 1)[-1]}\n\n"
             "Qanday davom etamiz?",
             reply_markup=kind_actions(kind)
         )
@@ -429,10 +432,10 @@ async def on_callback(call: CallbackQuery):
         row = await get_owned_bot(uid, bot_id)
         if row:
             await call.message.answer(
-                f"BOT BOSHQARUVI\\n\\n"
-                f"🤖 {row[3]}\\n"
-                f"@{row[2]}\\n"
-                f"Holati: {'Faol' if row[6] else 'To‘xtatilgan'}\\n\\n"
+                f"BOT BOSHQARUVI\n\n"
+                f"🤖 {row[3]}\n"
+                f"@{row[2]}\n"
+                f"Holati: {'Faol' if row[6] else 'To‘xtatilgan'}\n\n"
                 "Kerakli amalni tanlang:",
                 reply_markup=bot_panel(bot_id)
             )
@@ -504,7 +507,7 @@ async def managed_bot_created(message: Message):
         return
     kind = state[1] or "shop"
     try:
-        token = await manager.get_managed_bot_token(user_id=info.id)
+        token = await manager.get_managed_bot_token(user_id=owner_id)
         await save_bot(owner_id, info.id, info.username or "", info.first_name, kind, token)
         await start_child(info.id, token)
         user_state.pop(owner_id, None)
