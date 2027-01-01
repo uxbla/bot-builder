@@ -1385,12 +1385,13 @@ async def music_catalog(request):
         if term:
             query += ' AND (title:("' + term.replace('"', "") + '") OR creator:("' + term.replace('"', "") + '"))'
 
+        page = max(1, min(1000, int(payload.get("page", 1))))
         timeout = aiohttp.ClientTimeout(total=24)
         async with aiohttp.ClientSession(timeout=timeout, headers={"User-Agent": "XenoMakerMusic/1.0 (open audio catalogue)"}) as session:
             params = [
                 ("q", query), ("fl[]", "identifier"), ("fl[]", "title"),
                 ("fl[]", "creator"), ("fl[]", "licenseurl"),
-                ("rows", "50"), ("page", str(max(1, min(1000, int(payload.get("page", 1))))), ("output", "json"),
+                ("rows", "50"), ("page", str(page)), ("output", "json"),
                 ("sort[]", "downloads desc")
             ]
             async with session.get("https://archive.org/advancedsearch.php", params=params) as response:
@@ -1450,7 +1451,7 @@ async def music_catalog(request):
 
             resolved = await asyncio.gather(*(resolve_track(doc) for doc in docs), return_exceptions=True)
             items = [item for item in resolved if isinstance(item, dict)]
-            return web.json_response({"items": items, "source": "Internet Archive", "count": len(items), "total": int(search_data.get("response", {}).get("numFound", 0)), "page": max(1, min(1000, int(payload.get("page", 1))))})
+            return web.json_response({"items": items, "source": "Internet Archive", "count": len(items), "total": int(search_data.get("response", {}).get("numFound", 0)), "page": page})
     except (aiohttp.ClientError, asyncio.TimeoutError):
         return web.json_response({"error": "Ochiq musiqa katalogiga ulanishda xatolik."}, status=502)
     except Exception:
