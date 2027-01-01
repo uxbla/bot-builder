@@ -93,7 +93,7 @@ def tr(context, key, **values):
     return template.format(**values)
 
 
-def language_menu(context):
+def language_menu():
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("O‘zbekcha", callback_data="lang:uz")],
         [InlineKeyboardButton("Русский", callback_data="lang:ru")],
@@ -152,12 +152,18 @@ TEMPLATES = {
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear()
+    stored = context.bot_data.setdefault("user_languages", {}).get(str(update.effective_user.id))
+    if stored not in LANGS:
+        await update.effective_message.reply_text(
+            "Choose your language / Выберите язык / Tilni tanlang:",
+            reply_markup=language_menu()
+        )
+        return
+    context.user_data["_language"] = stored
     await update.effective_message.reply_text(
-        "XenoMaker — Telegram bot yaratish studiyasi.\n\n"
-        "Bu yerning o‘zida bot turini tanlang, vazifasini yozing va AI yordamida loyiha yarating.",
+        tr(context, "welcome"),
         reply_markup=home_menu(context)
     )
-
 
 async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.effective_message.reply_text("/start — bosh menyu\n/refresh — menyuni yangilash\n/create — bot yaratish\n/bots — mening botlarim\n/ai — AI ustaxonasi\n/templates — tayyor shablonlar\n/cancel — bekor qilish\n/help — yordam\n\nMaxfiy token yoki parolni chatga yubormang.", reply_markup=ai_controls() if context.user_data.get("waiting_ai") else menu(context))
@@ -222,7 +228,7 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await q.answer()
     data = q.data or ""
     if data == "language":
-        await q.edit_message_text("Choose your language / Выберите язык / Tilni tanlang:", reply_markup=language_menu(context))
+        await q.edit_message_text("Choose your language / Выберите язык / Tilni tanlang:", reply_markup=language_menu())
     elif data.startswith("lang:"):
         lang = data.split(":", 1)[1]
         if lang not in LANGS:
