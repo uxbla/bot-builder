@@ -164,7 +164,7 @@ def template_keyboard(kind: str, bot_id: int | None = None):
         public_url = os.getenv("PUBLIC_URL", "https://bot-builder-28lg.onrender.com").rstrip("/")
         rows.insert(0, [KeyboardButton(
             text="🚀 Mini App ochish",
-            web_app=WebAppInfo(url=f"{public_url}/miniapp?bot_id={bot_id}")
+            web_app=WebAppInfo(url=f"{public_url}/{'music' if kind == 'music' else 'miniapp'}?bot_id={bot_id}")
         )])
     return ReplyKeyboardMarkup(keyboard=rows, resize_keyboard=True, is_persistent=True)
 
@@ -1205,7 +1205,7 @@ async def cancel(message: Message):
     await message.answer("Jarayon bekor qilindi.", reply_markup=main_menu())
 
 
-MINIAPP_HTML = r"""<!doctype html>
+MUSIC_MINIAPP_HTML = r"""<!doctype html>
 <html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101114"><title>XenoMaker Music</title><script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
 :root{color-scheme:dark;--bg:#090b0a;--panel:#171a18;--muted:#a2aaa4;--green:#1ed760}
@@ -1237,6 +1237,45 @@ document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{state.tab=b.da
 (async()=>{try{if(!botId)throw Error('Bot identifikatori topilmadi');const d=await api('get');state={...state,...d};document.getElementById('title').textContent=d.kind==='music'?'Music':'Mini App';document.getElementById('subtitle').textContent=d.kind==='music'?'Sevimli treklaringiz bir joyda':'XenoMaker katalogi';draw();}catch(e){content.innerHTML='<div class="empty">'+esc(e.message)+'</div>';}})();
 </script></body></html>"""
 
+
+MINIAPP_HTML = r"""<!doctype html>
+<html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101114"><title>Mini App</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{color-scheme:dark;--bg:#101114;--panel:#1b1d22;--muted:#969ba6;--accent:#6d8cff;--line:#2b2e36}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f7f8fb;font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+header{padding:22px 18px 16px;position:sticky;top:0;background:#101114ed;backdrop-filter:blur(18px);z-index:2;border-bottom:1px solid var(--line)}
+h1{font-size:23px;margin:0 0 5px}header p{color:var(--muted);margin:0;font-size:13px}
+main{padding:16px;max-width:760px;margin:auto}.tools{display:flex;gap:9px;margin-bottom:14px}
+input,textarea{width:100%;border:1px solid var(--line);background:var(--panel);color:white;padding:13px;border-radius:13px;font:inherit;outline:none}
+textarea{min-height:90px;resize:vertical}.card{background:var(--panel);border:1px solid var(--line);padding:15px;border-radius:17px;margin:10px 0}
+.card h3{margin:0 0 7px;font-size:16px}.muted{color:var(--muted);font-size:13px;line-height:1.5}
+button{border:0;background:var(--accent);color:white;border-radius:12px;padding:11px 14px;font:600 14px inherit;cursor:pointer}
+button.secondary{background:#30343d}.price{font-weight:700;margin:10px 0}.empty{padding:36px 12px;text-align:center;color:var(--muted)}
+form{display:grid;gap:10px}.section{font-size:12px;color:var(--muted);letter-spacing:.08em;margin:20px 2px 8px}
+</style></head><body><header><h1 id="title">Mini App</h1><p id="subtitle">Yuklanmoqda…</p></header><main>
+<div class="tools"><input id="search" placeholder="Qidirish..." aria-label="Qidirish"></div>
+<div id="content"></div></main>
+<script>
+const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();
+const params=new URLSearchParams(location.search),botId=Number(params.get('bot_id'));
+const content=document.getElementById('content'),search=document.getElementById('search');
+let state={kind:'',items:[],profiles:[],own:null};
+function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+async function api(action,extra={}){const r=await fetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bot_id:botId,init_data:tg?.initData||'',action,...extra})});const d=await r.json();if(!r.ok)throw Error(d.error||'So‘rov bajarilmadi');return d;}
+function openItem(id){tg?.sendData(JSON.stringify({action:'open_item',item_id:id}));}
+function render(){const q=search.value.trim().toLowerCase();content.innerHTML='';
+if(state.kind==='friends'){content.innerHTML='<div class="section">PROFILINGIZ</div><form id="profile"><input name="name" maxlength="60" placeholder="Ismingiz" required><input name="interests" maxlength="180" placeholder="Qiziqishlaringiz" required><textarea name="bio" maxlength="300" placeholder="Qisqa bio (ixtiyoriy)"></textarea><button>Profilni saqlash</button></form><div class="section">JAMOA PROFILLARI</div>';
+state.profiles.filter(p=>(p.display_name+' '+p.interests+' '+p.bio).toLowerCase().includes(q)).forEach(p=>{const el=document.createElement('article');el.className='card';el.innerHTML='<h3>'+esc(p.display_name)+'</h3><div class="muted">Qiziqishlar: '+esc(p.interests)+'</div><p>'+esc(p.bio)+'</p><button class="secondary" data-hide="'+p.user_id+'">Yashirish</button>';content.append(el);});
+document.getElementById('profile').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target);try{await api('save_profile',{display_name:f.get('name'),interests:f.get('interests'),bio:f.get('bio')});tg?.showAlert('Profil saqlandi');}catch(err){tg?.showAlert(err.message);}});
+content.querySelectorAll('[data-hide]').forEach(b=>b.onclick=()=>{tg?.sendData(JSON.stringify({action:'hide_profile',user_id:Number(b.dataset.hide)}));});
+}else{state.items.filter(p=>(p.title+' '+p.description).toLowerCase().includes(q)).forEach(p=>{const el=document.createElement('article');el.className='card';el.innerHTML='<h3>'+esc(p.title)+'</h3><div class="muted">'+esc(p.description)+'</div>'+(p.price?'<div class="price">'+esc(p.price)+'</div>':'')+'<button data-item="'+p.item_id+'">'+(state.kind==='shop'?'Buyurtma berish':'Telegramda ochish')+'</button>';content.append(el);});
+content.querySelectorAll('[data-item]').forEach(b=>b.onclick=async()=>{const id=Number(b.dataset.item);if(state.kind==='shop'){try{await api('order',{item_id:id});tg?.showAlert('Buyurtma qabul qilindi');}catch(err){tg?.showAlert(err.message);}}else openItem(id);});}
+if(!content.children.length)content.innerHTML='<div class="empty">Hozircha ma’lumot yo‘q.</div>';}
+search.addEventListener('input',render);
+(async()=>{try{if(!botId)throw Error('Bot identifikatori topilmadi');const d=await api('get');state={...state,...d};document.getElementById('title').textContent=d.name||'Mini App';document.getElementById('subtitle').textContent=({music:'Musiqa katalogi',movie:'Video va kino katalogi',shop:'Mahsulotlar va buyurtmalar',friends:'Qiziqishlar jamoasi'})[d.kind]||'Mini App';render();}catch(e){content.innerHTML='<div class="empty">'+esc(e.message)+'</div>';}})();
+</script></main></body></html>"""
 def validate_miniapp_data(init_data: str, token: str):
     values = dict(__import__("urllib.parse", fromlist=["parse_qsl"]).parse_qsl(init_data, keep_blank_values=True))
     received_hash = values.pop("hash", "")
@@ -1257,6 +1296,10 @@ def validate_miniapp_data(init_data: str, token: str):
 
 async def miniapp_page(request):
     return web.Response(text=MINIAPP_HTML, content_type="text/html")
+
+
+async def music_page(request):
+    return web.Response(text=MUSIC_MINIAPP_HTML, content_type="text/html")
 
 
 async def music_stream(request):
@@ -1389,6 +1432,7 @@ async def main():
         return web.json_response({"ok": True, "service": "xenomaker-manager"})
     app.router.add_get("/", health)
     app.router.add_get("/miniapp", miniapp_page)
+    app.router.add_get("/music", music_page)
     app.router.add_post("/api/miniapp", miniapp_api)
     app.router.add_post("/api/music/stream", music_stream)
     app.router.add_get("/healthz", health)
