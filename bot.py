@@ -33,12 +33,12 @@ KINDS = {"music": "Musiqa bot", "movies": "Kino bot", "friends": "Qiziqishlar bo
 LANGS = {"uz": "O‘zbekcha", "ru": "Русский", "en": "English"}
 TEXT = {
     "uz": {
-        "choose_lang": "Tilni tanlang:", "welcome": "XenoMaker — Telegram bot yaratish studiyasi.\\n\\nBu yerning o‘zida bot turini tanlang, vazifasini yozing va AI yordamida loyiha yarating.",
+        "choose_lang": "Tilni tanlang:", "welcome": "XenoMaker — Telegram bot yaratish studiyasi.\n\nBu yerning o‘zida bot turini tanlang, vazifasini yozing va AI yordamida loyiha yarating.",
         "create": "Bot yaratish", "bots": "Mening botlarim", "templates": "Shablonlar", "ai": "AI ustaxona",
         "new_bot": "Yangi bot yaratish", "my_bots": "Mening botlarim", "ready_templates": "Tayyor shablonlar", "help": "Yordam", "menu": "Menyu",
         "pick_kind": "Qaysi turdagi bot kerak?", "pick_template": "Tayyor shablondan birini tanlang:",
         "music": "Musiqa bot", "movies": "Kino bot", "friends": "Do‘st topish bot", "shop": "Onlayn do‘kon bot",
-        "selected": "Tanlandi: {title}.\\n\\nQo‘shimcha talablaringizni yozing. Shablonni o‘zgartirmasdan yaratish uchun: ‘Shu holicha yarat’ deb yuboring.",
+        "selected": "Tanlandi: {title}.\n\nQo‘shimcha talablaringizni yozing. Shablonni o‘zgartirmasdan yaratish uchun: ‘Shu holicha yarat’ deb yuboring.",
         "empty_bots": "Hozircha saqlangan loyihalaringiz yo‘q.", "no_project": "Avval bot loyihasini yarating. Keyin AI ustaxonasida uni takomillashtirasiz.",
         "cancelled": "Jarayon bekor qilindi.", "choose_section": "Bo‘limni tanlang yoki /start yuboring.",
         "too_short": "Iltimos, vazifani batafsilroq yozing.", "too_long": "Matn 3000 belgidan oshmasin.",
@@ -47,12 +47,12 @@ TEXT = {
         "lang_changed": "Til o‘zgartirildi.", "language": "Til", "faq": "Savol-javob bot", "quiz": "Test bot", "register": "Ro‘yxatdan o‘tish bot", "feedback": "Fikr-mulohaza bot", "channel": "Kanal boshqaruv bot", "reminder": "Eslatma bot", "translate": "Tarjimon bot", "tasks": "Vazifalar bot", "ai_chat": "AI suhbat bot"
     },
     "ru": {
-        "choose_lang": "Выберите язык:", "welcome": "XenoMaker — студия создания Telegram-ботов.\\n\\nВыберите тип бота, опишите его задачи и создайте проект с помощью ИИ.",
+        "choose_lang": "Выберите язык:", "welcome": "XenoMaker — студия создания Telegram-ботов.\n\nВыберите тип бота, опишите его задачи и создайте проект с помощью ИИ.",
         "create": "Создать бота", "bots": "Мои боты", "templates": "Шаблоны", "ai": "ИИ-мастерская",
         "new_bot": "Создать нового бота", "my_bots": "Мои боты", "ready_templates": "Готовые шаблоны", "help": "Помощь", "menu": "Меню",
         "pick_kind": "Какой тип бота вам нужен?", "pick_template": "Выберите готовый шаблон:",
         "music": "Музыкальный бот", "movies": "Кино-бот", "friends": "Поиск друзей по интересам", "shop": "Интернет-магазин",
-        "selected": "Выбрано: {title}.\\n\\nОпишите дополнительные требования. Чтобы создать без изменений, отправьте: «Создать как есть».",
+        "selected": "Выбрано: {title}.\n\nОпишите дополнительные требования. Чтобы создать без изменений, отправьте: «Создать как есть».",
         "empty_bots": "У вас пока нет сохранённых проектов.", "no_project": "Сначала создайте проект бота. Затем сможете улучшить его в ИИ-мастерской.",
         "cancelled": "Действие отменено.", "choose_section": "Выберите раздел или отправьте /start.",
         "too_short": "Пожалуйста, опишите задачу подробнее.", "too_long": "Текст не должен превышать 3000 символов.",
@@ -61,12 +61,12 @@ TEXT = {
         "lang_changed": "Язык изменён.", "language": "Язык", "faq": "Бот вопросов и ответов", "quiz": "Бот викторин", "register": "Бот регистрации", "feedback": "Бот отзывов", "channel": "Бот управления каналом", "reminder": "Бот напоминаний", "translate": "Бот-переводчик", "tasks": "Бот задач", "ai_chat": "ИИ-чат-бот"
     },
     "en": {
-        "choose_lang": "Choose your language:", "welcome": "XenoMaker — a Telegram bot creation studio.\\n\\nChoose a bot type, describe what it should do, and let AI prepare the project.",
+        "choose_lang": "Choose your language:", "welcome": "XenoMaker — a Telegram bot creation studio.\n\nChoose a bot type, describe what it should do, and let AI prepare the project.",
         "create": "Create bot", "bots": "My bots", "templates": "Templates", "ai": "AI workshop",
         "new_bot": "Create a new bot", "my_bots": "My bots", "ready_templates": "Ready-made templates", "help": "Help", "menu": "Menu",
         "pick_kind": "What type of bot do you need?", "pick_template": "Choose a ready-made template:",
         "music": "Music bot", "movies": "Movie bot", "friends": "Find friends by interests", "shop": "Online shop bot",
-        "selected": "Selected: {title}.\\n\\nDescribe any extra requirements. To create it unchanged, send: “Create as is”.",
+        "selected": "Selected: {title}.\n\nDescribe any extra requirements. To create it unchanged, send: “Create as is”.",
         "empty_bots": "You don't have any saved projects yet.", "no_project": "Create a bot project first. Then you can improve it in the AI workshop.",
         "cancelled": "The process was cancelled.", "choose_section": "Choose a section or send /start.",
         "too_short": "Please describe the task in more detail.", "too_long": "The text must not exceed 3,000 characters.",
