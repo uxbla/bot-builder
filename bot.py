@@ -176,7 +176,7 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
         title, base = TEMPLATES[key]
         context.user_data.clear()
-        context.user_data["kind"] = "custom"
+        context.user_data["kind"] = key if key in KINDS else "custom"
         context.user_data["template_description"] = base
         context.user_data["waiting"] = True
         await q.edit_message_text(f"Tanlandi: {title}.\n\nQo‘shimcha talablaringizni yozing. Shablonni o‘zgartirmasdan yaratish uchun: ‘Shu holicha yarat’ deb yuboring.")
