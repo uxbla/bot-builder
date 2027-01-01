@@ -724,9 +724,6 @@ async def ask_required_subscription(message: Message):
 async def cmd_start(message: Message):
     await save_user(message.from_user)
     lang = await get_language(message.from_user.id)
-    if not await has_required_subscription(message.from_user.id):
-        await ask_required_subscription(message)
-        return
     t = LANGUAGES[lang]
     await message.answer("✨🚀━━━━━━━━━━━━🚀✨\n   𝗫𝗘𝗡𝗢𝗠𝗔𝗞𝗘𝗥 | 𝗕𝗢𝗧 𝗦𝗧𝗨𝗗𝗜𝗢\n✨🚀━━━━━━━━━━━━🚀✨\n\n🤖 " + t["welcome"] + "\n👇 " + t["choose"], reply_markup=main_menu(lang))
 
@@ -800,9 +797,7 @@ async def cmd_help(message: Message):
     await message.answer("📖 Qo‘llanma\n1. Bot yaratish bo‘limiga kiring.\n2. Bot turini tanlang.\n3. Yangi bot yaratish tugmasini bosing va Telegram oynasida tasdiqlang.\n4. Botlarim bo‘limidan boshqaring.\n\nBotlar ishlashi uchun XenoMaker markaziy serveri doimiy ishlashi kerak.")
 
 async def on_text(message: Message):
-    if not message.from_user or not await has_required_subscription(message.from_user.id):
-        if message.from_user:
-            await ask_required_subscription(message)
+    if not message.from_user:
         return
     text = (message.text or "").strip()
     lang = await get_language(message.from_user.id)
@@ -982,28 +977,9 @@ async def on_callback(call: CallbackQuery):
         await call.message.answer(LANGUAGES[selected]["language_saved"], reply_markup=main_menu(selected))
         return
     if data == "main_sub_check":
-        if await has_required_subscription(uid):
-            lang = await get_language(uid)
-            await call.message.answer("✅ " + LANGUAGES[lang]["welcome"], reply_markup=main_menu(lang))
-        else:
-            if subscription_check_error:
-                await call.answer("Kanal tekshiruvida xatolik: @oqfull kanalida bot administratorligini tekshiring.", show_alert=True)
-            else:
-                await call.answer("Avval @oqfull kanaliga obuna bo‘ling.", show_alert=True)
-        return
-    if not await has_required_subscription(uid):
-        if subscription_check_error:
-            await call.answer("Kanal tekshiruvi ishlamayapti. @oqfull kanalida bot administratorligini tekshiring.", show_alert=True)
-            await call.message.answer(
-                "⚠️ @oqfull kanaliga kirish huquqi yo‘q. XenoMaker botini kanalga administrator qilib qo‘shing.",
-                reply_markup=required_subscription_keyboard()
-            )
-        else:
-            await call.answer("XenoMaker’dan foydalanish uchun @oqfull kanaliga obuna bo‘ling.", show_alert=True)
-            await call.message.answer(
-                "🔒 Majburiy obuna talab qilinadi.",
-                reply_markup=required_subscription_keyboard()
-            )
+        await call.answer("XenoMaker ochiq. Obuna talab qilinmaydi.")
+        lang = await get_language(uid)
+        await call.message.answer("✅ " + LANGUAGES[lang]["welcome"], reply_markup=main_menu(lang))
         return
     if data == "adm:home":
         if uid in ADMIN_IDS:
