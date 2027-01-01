@@ -44,7 +44,7 @@ TEXT = {
         "too_short": "Iltimos, vazifani batafsilroq yozing.", "too_long": "Matn 3000 belgidan oshmasin.",
         "generating": "Bot loyihasi tayyorlanmoqda...", "ready": "Tayyor. Yana bot yaratish uchun /create yuboring.",
         "token_warn": "Maxfiy token yoki parolni chatga yubormang.",
-        "lang_changed": "Til o‘zgartirildi.", "language": "Til"
+        "lang_changed": "Til o‘zgartirildi.", "language": "Til", "faq": "Savol-javob bot", "quiz": "Test bot", "register": "Ro‘yxatdan o‘tish bot", "feedback": "Fikr-mulohaza bot", "channel": "Kanal boshqaruv bot", "reminder": "Eslatma bot", "translate": "Tarjimon bot", "tasks": "Vazifalar bot", "ai_chat": "AI suhbat bot"
     },
     "ru": {
         "choose_lang": "Выберите язык:", "welcome": "XenoMaker — студия создания Telegram-ботов.\\n\\nВыберите тип бота, опишите его задачи и создайте проект с помощью ИИ.",
@@ -58,7 +58,7 @@ TEXT = {
         "too_short": "Пожалуйста, опишите задачу подробнее.", "too_long": "Текст не должен превышать 3000 символов.",
         "generating": "Готовим проект бота...", "ready": "Готово. Чтобы создать ещё одного бота, отправьте /create.",
         "token_warn": "Не отправляйте секретные токены и пароли в чат.",
-        "lang_changed": "Язык изменён.", "language": "Язык"
+        "lang_changed": "Язык изменён.", "language": "Язык", "faq": "Бот вопросов и ответов", "quiz": "Бот викторин", "register": "Бот регистрации", "feedback": "Бот отзывов", "channel": "Бот управления каналом", "reminder": "Бот напоминаний", "translate": "Бот-переводчик", "tasks": "Бот задач", "ai_chat": "ИИ-чат-бот"
     },
     "en": {
         "choose_lang": "Choose your language:", "welcome": "XenoMaker — a Telegram bot creation studio.\\n\\nChoose a bot type, describe what it should do, and let AI prepare the project.",
@@ -72,7 +72,7 @@ TEXT = {
         "too_short": "Please describe the task in more detail.", "too_long": "The text must not exceed 3,000 characters.",
         "generating": "Preparing your bot project...", "ready": "Done. Send /create to make another bot.",
         "token_warn": "Never send secret tokens or passwords in the chat.",
-        "lang_changed": "Language updated.", "language": "Language"
+        "lang_changed": "Language updated.", "language": "Language", "faq": "FAQ bot", "quiz": "Quiz bot", "register": "Registration bot", "feedback": "Feedback bot", "channel": "Channel manager bot", "reminder": "Reminder bot", "translate": "Translation bot", "tasks": "Task list bot", "ai_chat": "AI chat bot"
     }
 }
 
@@ -256,7 +256,7 @@ async def ai_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def templates_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    rows = [[InlineKeyboardButton("{}. {}".format(i, tr(context, key) if key in ("music", "movies", "friends", "shop") else item[0]), callback_data="tpl:{}".format(key))] for i, (key, item) in enumerate(TEMPLATES.items(), 1)]
+    rows = [[InlineKeyboardButton("{}. {}".format(i, tr(context, key) if key in TEXT[get_lang(context)] else item[0]), callback_data="tpl:{}".format(key))] for i, (key, item) in enumerate(TEMPLATES.items(), 1)]
     await update.effective_message.reply_text(tr(context, "template_choose"), reply_markup=InlineKeyboardMarkup(rows))
 
 
