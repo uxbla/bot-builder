@@ -5,40 +5,34 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
   <title>XenoMaker</title>
-  <link rel="stylesheet" href="style.css?v=20270101-5">
+  <link rel="stylesheet" href="style.css?v=20270101-6">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar">
-      <div class="brand"><div class="brand-mark">X</div><div><strong>XenoMaker</strong><span>Bot yaratish studiyasi</span></div></div>
-      <div class="top-actions"><button class="theme-toggle" id="theme-toggle" aria-label="Tungi rejim">◐</button><button class="avatar" id="profile-avatar" aria-label="Profil">X</button></div>
+      <a class="brand" href="#" data-page="home"><span class="brand-mark">X</span><span class="brand-copy"><strong>XenoMaker</strong><small>BOT CREATION STUDIO</small></span></a>
+      <div class="top-actions"><button class="theme-toggle" id="theme-toggle" aria-label="Mavzuni almashtirish">◐</button><button class="avatar" id="profile-avatar" aria-label="Profil">X</button></div>
     </header>
-    <main id="view" class="view">
-      <section class="hero">
-        <div class="eyebrow">AI BOT BUILDER</div>
-        <h1>G‘oyangizni<br><em>ishga tushiring.</em></h1>
-        <p>Telegram botingizni AI yordamida loyihalang, sozlang va kodini oling.</p>
-        <button class="primary wide" data-go="create">＋ Yangi bot yaratish</button>
-        <div class="hero-orbit"><div class="orbit-core">X</div><i></i><b></b><span></span></div>
-      </section>
-      <div class="section-head"><h2>Tezkor bo‘limlar</h2><span>STUDIO</span></div>
+    <main id="view" class="view" aria-live="polite">
+      <section class="hero"><div class="hero-copy"><span class="eyebrow">AI POWERED WORKSPACE</span><h1>G‘oyadan<br><em>tayyor botgacha.</em></h1><p>Telegram botingizni rejalang, yarating va boshqaring. Barchasi bitta joyda.</p><button class="primary wide" data-go="create">Yangi loyiha boshlash <span>↗</span></button></div><div class="hero-visual" aria-hidden="true"><div class="visual-ring ring-one"></div><div class="visual-ring ring-two"></div><div class="visual-core">X</div><i class="visual-node node-one"></i><i class="visual-node node-two"></i></div></section>
+      <div class="section-head"><div><span class="eyebrow">WORKSPACE</span><h2>Asosiy bo‘limlar</h2></div><span class="section-count">04</span></div>
       <div class="quick-grid">
-        <button class="quick-card" data-page="templates"><span class="quick-icon purple">▦</span><b>Shablonlar</b><small>10 ta tayyor loyiha</small></button>
-        <button class="quick-card" data-page="ai"><span class="quick-icon blue">✳</span><b>AI ustaxona</b><small>Loyihani rivojlantirish</small></button>
-        <button class="quick-card" data-page="bots"><span class="quick-icon green">⌘</span><b>Mening botlarim</b><small>Saqlangan loyihalar</small></button>
-        <button class="quick-card" data-page="guide"><span class="quick-icon orange">ⓘ</span><b>Qo‘llanma</b><small>Boshlash uchun</small></button>
+        <button class="quick-card" data-page="templates"><span class="quick-icon">▦</span><b>Shablonlar</b><small>Tayyor bot loyihalari</small><span class="card-arrow">↗</span></button>
+        <button class="quick-card" data-page="ai"><span class="quick-icon">✳</span><b>AI ustaxona</b><small>Loyihani yaxshilash</small><span class="card-arrow">↗</span></button>
+        <button class="quick-card" data-page="bots"><span class="quick-icon">⌘</span><b>Mening botlarim</b><small>Loyihalarni boshqarish</small><span class="card-arrow">↗</span></button>
+        <button class="quick-card" data-page="guide"><span class="quick-icon">ⓘ</span><b>Qo‘llanma</b><small>Qanday ishlaydi?</small><span class="card-arrow">↗</span></button>
       </div>
-      <div class="notice"><span class="notice-dot"></span><div><b>Xavfsizlik birinchi o‘rinda</b><p>Bot tokenlari va maxfiy kalitlarni chatga yubormang.</p></div></div>
+      <section class="security-strip"><span class="security-mark">✓</span><div><b>Maxfiylik himoyalangan</b><p>Tokenlar shifrlangan holda saqlanadi. Ularni chatga yubormang.</p></div></section>
     </main>
     <nav class="tabbar" aria-label="Asosiy navigatsiya">
-      <button class="tab active" data-page="home"><span>⌂</span><small>Asosiy</small></button>
-      <button class="tab" data-page="ai"><span class="tab-icon" data-icon="sparkle"></span><small>AI</small></button>
-      <button class="tab create-tab" data-go="create"><span class="tab-icon" data-icon="plus"></span><small>Yaratish</small></button>
-      <button class="tab" data-page="templates"><span class="tab-icon" data-icon="grid"></span><small>Shablonlar</small></button>
-      <button class="tab" data-page="bots"><span class="tab-icon" data-icon="folder"></span><small>Botlar</small></button>
+      <button class="tab active" data-page="home"><span class="tab-symbol">⌂</span><small>Bosh sahifa</small></button>
+      <button class="tab" data-page="templates"><span class="tab-symbol">▦</span><small>Shablonlar</small></button>
+      <button class="tab create-tab" data-go="create"><span class="tab-symbol">＋</span><small>Yaratish</small></button>
+      <button class="tab" data-page="ai"><span class="tab-symbol">✳</span><small>AI</small></button>
+      <button class="tab" data-page="bots"><span class="tab-symbol">⌘</span><small>Botlar</small></button>
     </nav>
   </div>
-  <script src="app.js?v=20270101-5"></script>
+  <script src="app.js?v=20270101-6"></script>
 </body>
 </html>
