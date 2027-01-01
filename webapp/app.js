@@ -197,15 +197,20 @@
   async function extraPage(key) {
     const names = {automation:"Avtomatlashtirish",settings:"Integratsiyalar",stats:"Statistika",premium:"Premium",share:"Ulashish",notifications:"Bildirishnomalar",logout:"Chiqish"};
     if (key === "settings") {
-      view.innerHTML = pageHeader("Xizmatlarni ulash","Haqiqiy ulanish uchun xizmat hisoblari va server kalitlari kerak.") +
-        '<div class="integration-list"><div class="integration-card"><b>Google / Gmail</b><small>Google OAuth orqali hisobni tasdiqlash</small><span data-status="google">Holat tekshirilmoqda…</span></div><div class="integration-card"><b>GitHub</b><small>Repository yaratish va kod joylash</small><span data-status="github">Holat tekshirilmoqda…</span></div><div class="integration-card"><b>Render</b><small>Ilovani deploy qilish va boshqarish</small><span data-status="render">Holat tekshirilmoqda…</span></div><div class="integration-card"><b>cron-job.org</b><small>Rejali vazifalarni sozlash</small><span data-status="cron">Holat tekshirilmoqda…</span></div></div>' +
-        '<div class="notice"><span class="notice-dot"></span><div><b>Server sozlamalari</b><p>GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, RENDER_API_KEY, CRONJOB_API_KEY va OAUTH_STATE_SECRET kalitlari Render Environment Variables’da saqlanadi. Kalitlarni ilova ichida yoki Telegram chatida yubormang.</p></div></div>';
+      view.innerHTML = pageHeader("Xizmatlarni ulash","Google va GitHub akkauntlaringizni xavfsiz bog‘lang.") +
+        '<div class="integration-list"><div class="integration-card"><b>Google</b><small>Google hisobini tasdiqlash</small><span data-status="google">Tekshirilmoqda…</span><button class="primary" data-oauth="google">Google’ni ulash</button></div><div class="integration-card"><b>GitHub</b><small>GitHub hisobini bog‘lash</small><span data-status="github">Tekshirilmoqda…</span><button class="primary" data-oauth="github">GitHub’ni ulash</button></div><div class="integration-card"><b>Render</b><small>Deploy API kaliti</small><span data-status="render">Tekshirilmoqda…</span></div><div class="integration-card"><b>cron-job.org</b><small>Rejali vazifalar API kaliti</small><span data-status="cron">Tekshirilmoqda…</span></div></div>' +
+        '<div class="notice"><span class="notice-dot"></span><div><b>Himoyalangan ulanish</b><p>OAuth ruxsati provayder sahifasida beriladi. Maxfiy kalitlar serverda saqlanadi.</p></div></div>';
       try {
         const data = await (await api("/integrations")).json();
         Object.entries(data.integrations || {}).forEach(([name, ready]) => {
           const node = view.querySelector('[data-status="'+name+'"]');
-          if (node) node.textContent = ready ? "Server sozlamasi mavjud" : "Sozlanmagan";
-          if (node) node.classList.toggle("configured", !!ready);
+          if (node) node.textContent = data.linked && data.linked[name] ? "Akkaunt ulangan" : (ready ? "Server sozlamasi mavjud" : "Sozlanmagan");
+          if (node) node.classList.toggle("configured", !!(data.linked && data.linked[name]));
+        });
+        view.querySelectorAll("[data-oauth]").forEach(button => {
+          const provider = button.dataset.oauth;
+          if (!data.integrations || !data.integrations[provider]) { button.disabled = true; button.textContent = "OAuth sozlanmagan"; }
+          else if (data.linked && data.linked[provider]) button.textContent = "Qayta ulash";
         });
       } catch (error) {
         view.querySelectorAll("[data-status]").forEach(node => node.textContent = "Holatni tekshirib bo‘lmadi");
@@ -269,6 +274,18 @@
     }
     if (target.hasAttribute("data-retry-account")) { await boot(); return; }
     if (target.dataset.page) { setPage(target.dataset.page); return; }
+    if (target.dataset.oauth) {
+      const provider = target.dataset.oauth;
+      target.disabled = true; target.textContent = "Ulanmoqda…";
+      try {
+        const response = await api("/oauth/" + provider + "/start");
+        const data = await response.json();
+        if (!data.authorization_url) throw new Error("OAuth manzili olinmadi.");
+        if (tg && tg.openLink) tg.openLink(data.authorization_url);
+        else window.location.href = data.authorization_url;
+      } catch (error) { alert(error.message); target.disabled = false; target.textContent = provider === "google" ? "Google’ni ulash" : "GitHub’ni ulash"; }
+      return;
+    }
     if (target.dataset.extra) { extraPage(target.dataset.extra); return; }
     if (target.dataset.go === "create") { createPage(); document.querySelectorAll(".tab").forEach(button => button.classList.remove("active")); return; }
     if (target.dataset.template !== undefined) {
