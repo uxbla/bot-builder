@@ -212,14 +212,28 @@ async def stop_child(bot_id: int):
 async def cmd_start(message: Message):
     await save_user(message.from_user)
     await message.answer(
-        "XenoMaker bot studiyasiga xush kelibsiz!\n\n"
-        "Bu yerda bot turini tanlaysiz, Telegram orqali bot ochasiz va boshqarasiz.\n"
-        "Sizga alohida server sotib olish shart emas. Yaratilgan botlar ushbu markaziy xizmat orqali ishlaydi.",
+        "XENOMAKER  |  BOT STUDIO\\n\\n"
+        "O‘z Telegram botingizni yarating va boshqaring.\\n"
+        "Dasturlash shart emas: kerakli bo‘limni tanlang va bosqichlarni bajaring.\\n\\n"
+        "━━━━━━━━━━━━━━━━━━\\n"
+        "➕ Bot yaratish — yangi loyiha boshlash\\n"
+        "🤖 Botlarim — botlaringizni boshqarish\\n"
+        "📖 Qo‘llanma — foydalanish yo‘riqnomasi\\n"
+        "━━━━━━━━━━━━━━━━━━\\n"
+        "Xush kelibsiz!",
         reply_markup=main_menu()
     )
 
 async def cmd_create(message: Message):
-    await message.answer("Qanday bot yaratamiz?", reply_markup=type_menu())
+    await message.answer(
+        "BOT TURINI TANLANG\\n\\n"
+        "🎵 Musiqa — audio katalog va qidiruv\\n"
+        "🎬 Kino — video katalog va janrlar\\n"
+        "💞 Do‘stlar — qiziqishlar bo‘yicha do‘st topish\\n"
+        "🛒 Do‘kon — mahsulot va buyurtmalar\\n\\n"
+        "Davom etish uchun turini tanlang.",
+        reply_markup=type_menu()
+    )
 
 async def cmd_bots(message: Message):
     cur = await db.execute("SELECT bot_id,name,username,kind,active FROM bots WHERE owner_id=? ORDER BY created_at DESC", (message.from_user.id,))
@@ -361,7 +375,15 @@ async def on_callback(call: CallbackQuery):
                     reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="Boshqarish", callback_data=f"manage:{bot_id}")]]))
     elif data.startswith("kind:"):
         kind = data.split(":", 1)[1]
-        await call.message.answer(KIND_FEATURES[kind], reply_markup=kind_actions(kind))
+        title, description = KINDS[kind]
+        await call.message.answer(
+            f"{title.upper()} BOT\\n\\n"
+            f"{description}\\n\\n"
+            "IMKONIYATLAR\\n"
+            f"{KIND_FEATURES[kind].split(chr(10)+chr(10), 1)[-1]}\\n\\n"
+            "Qanday davom etamiz?",
+            reply_markup=kind_actions(kind)
+        )
     elif data.startswith("sample:"):
         kind = data.split(":", 1)[1]
         await call.message.answer("NAMUNA\n\n" + KIND_FEATURES[kind] + "\n\nAssalomu alaykum! Botimizga xush kelibsiz.")
@@ -392,7 +414,14 @@ async def on_callback(call: CallbackQuery):
         bot_id = int(data.split(":")[1])
         row = await get_owned_bot(uid, bot_id)
         if row:
-            await call.message.answer(f"⚙️ {row[3]} (@{row[2]}) boshqaruvi", reply_markup=bot_panel(bot_id))
+            await call.message.answer(
+                f"BOT BOSHQARUVI\\n\\n"
+                f"🤖 {row[3]}\\n"
+                f"@{row[2]}\\n"
+                f"Holati: {'Faol' if row[6] else 'To‘xtatilgan'}\\n\\n"
+                "Kerakli amalni tanlang:",
+                reply_markup=bot_panel(bot_id)
+            )
         else:
             await call.answer("Bot topilmadi", show_alert=True)
     elif data.startswith("stats:"):
