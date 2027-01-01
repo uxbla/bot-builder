@@ -1379,7 +1379,7 @@ async def music_catalog(request):
         if not user or not user.get("id"):
             return web.json_response({"error": "Telegram sessiyasi tasdiqlanmadi. Mini Appni bot ichidan oching."}, status=401)
 
-        term = re.sub(r"[^\\w\\sʻ’'-]", " ", str(payload.get("query", "")), flags=re.UNICODE)
+        term = re.sub(r"[^\w\sʻ’'-]", " ", str(payload.get("query", "")), flags=re.UNICODE)
         term = " ".join(term.split())[:80]
         query = "mediatype:audio AND licenseurl:*creativecommons.org*"
         if term:
