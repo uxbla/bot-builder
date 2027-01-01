@@ -182,6 +182,8 @@ async def start_child(bot_id: int, token: str):
 
     dp.message.register(child_start, CommandStart())
     dp.message.register(child_text, F.text)
+    # Polling and webhook cannot run at the same time. Clear any old webhook first.
+    await child.delete_webhook(drop_pending_updates=False)
     task = asyncio.create_task(dp.start_polling(child, allowed_updates=dp.resolve_used_update_types()))
     child_bots[bot_id] = child
     child_tasks[bot_id] = task
@@ -487,6 +489,8 @@ async def main():
     cipher = Fernet(FERNET_KEY.encode())
     await init_db()
     manager = Bot(TOKEN)
+    # Remove a webhook left by an earlier deployment before starting long polling.
+    await manager.delete_webhook(drop_pending_updates=False)
     me = await manager.get_me()
     log.info("XenoMaker ishga tushdi: @%s", me.username)
     dp = Dispatcher()
