@@ -184,7 +184,7 @@ async def ai_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     saved = context.bot_data.get("saved_bots", {}).get(str(update.effective_user.id), [])
     editable = [(i, item) for i, item in enumerate(saved) if item.get("files")]
     if not editable:
-        await update.effective_message.reply_text("Avval bot loyihasini yarating. Keyin AI ustaxonasida uni takomillashtirasiz.", reply_markup=menu())
+        await update.effective_message.reply_text("Avval bot loyihasini yarating. Keyin AI ustaxonasida uni takomillashtirasiz.", reply_markup=menu(context))
         return
     rows = [[InlineKeyboardButton("🛠 " + str(item.get("name", "Loyiha"))[:45], callback_data="ai_project:{}".format(i))] for i, item in editable[-20:]]
     await update.effective_message.reply_text("Qaysi loyihani AI bilan rivojlantiramiz?", reply_markup=InlineKeyboardMarkup(rows))
@@ -214,7 +214,7 @@ async def create(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear()
-    await update.effective_message.reply_text("Jarayon bekor qilindi.", reply_markup=menu())
+    await update.effective_message.reply_text("Jarayon bekor qilindi.", reply_markup=menu(context))
 
 async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
@@ -222,7 +222,7 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await q.answer()
     data = q.data or ""
     if data == "language":
-        await q.edit_message_text("Choose your language / Выберите язык / Tilni tanlang:", reply_markup=language_menu())
+        await q.edit_message_text("Choose your language / Выберите язык / Tilni tanlang:", reply_markup=language_menu(context))
     elif data.startswith("lang:"):
         lang = data.split(":", 1)[1]
         if lang not in LANGS:
@@ -286,7 +286,7 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if not project.get("files"):
                 raise ValueError("Fayllar topilmadi")
         except (ValueError, IndexError, KeyError, TypeError):
-            await q.edit_message_text("Loyiha topilmadi. AI bo‘limidan qayta tanlang.", reply_markup=menu())
+            await q.edit_message_text("Loyiha topilmadi. AI bo‘limidan qayta tanlang.", reply_markup=menu(context))
             return
         context.user_data.clear()
         context.user_data["ai_project_index"] = index
@@ -299,7 +299,7 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data.pop("waiting_ai", None)
         context.user_data.pop("ai_project_index", None)
         context.user_data.pop("ai_history", None)
-        await q.edit_message_text("AI tahrirlash sessiyasi bekor qilindi.", reply_markup=menu())
+        await q.edit_message_text("AI tahrirlash sessiyasi bekor qilindi.", reply_markup=menu(context))
     elif data == "ai_download":
         index = context.user_data.get("ai_project_index", -1)
         saved = context.bot_data.get("saved_bots", {}).get(str(q.from_user.id), [])
@@ -308,7 +308,7 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
             filename = re.sub(r"[^A-Za-z0-9_-]+", "-", str(project.get("name", "telegram-bot"))).strip("-")[:40] or "telegram-bot"
             await q.message.reply_document(document=zip_project({"project_name": project["name"], "summary": project["summary"], "files": project["files"]}), filename=filename + ".zip", caption="Yangilangan loyiha ZIP fayli.")
         else:
-            await q.message.reply_text("Loyiha topilmadi. AI bo‘limini qayta oching.", reply_markup=menu())
+            await q.message.reply_text("Loyiha topilmadi. AI bo‘limini qayta oching.", reply_markup=menu(context))
     elif data == "my_bots":
         saved = context.bot_data.get("saved_bots", {}).get(str(q.from_user.id), [])
         if not saved:
@@ -319,11 +319,11 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 lines.append(f"{i}. {item['name']}\n   {item['summary']}")
             await q.edit_message_text("\n".join(lines), reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🤖 Yana bot yaratish", callback_data="create")], [InlineKeyboardButton("⬅️ Menyu", callback_data="home")]]))
     elif data == "types":
-        await q.edit_message_text("🛟 Yordamchi bot — savollar va murojaatlar.\n\n🧠 AI yordamchi — AI bilan suhbat.\n\n⚙️ Maxsus bot — buyurtma, test, ro‘yxatdan o‘tish va boshqa vazifalar.\n\n✨ Boshqa — o‘z g‘oyangiz.", reply_markup=menu())
+        await q.edit_message_text("🛟 Yordamchi bot — savollar va murojaatlar.\n\n🧠 AI yordamchi — AI bilan suhbat.\n\n⚙️ Maxsus bot — buyurtma, test, ro‘yxatdan o‘tish va boshqa vazifalar.\n\n✨ Boshqa — o‘z g‘oyangiz.", reply_markup=menu(context))
     elif data == "guide":
-        await q.edit_message_text("1. Bot turini yoki tayyor shablonni tanlang.\n2. Bot vazifalarini yozing.\n3. AI loyiha fayllarini tayyorlaydi.\n4. ZIP arxivni yuklab, README.md ko‘rsatmalariga amal qiling.\n\nYangi bot tokenini faqat @BotFather beradi. Tokenni bu chatga yubormang.", reply_markup=menu())
+        await q.edit_message_text("1. Bot turini yoki tayyor shablonni tanlang.\n2. Bot vazifalarini yozing.\n3. AI loyiha fayllarini tayyorlaydi.\n4. ZIP arxivni yuklab, README.md ko‘rsatmalariga amal qiling.\n\nYangi bot tokenini faqat @BotFather beradi. Tokenni bu chatga yubormang.", reply_markup=menu(context))
     elif data == "about":
-        await q.edit_message_text("XenoMaker — Telegram botlar uchun kod loyihalarini o‘zbek tilida tayyorlaydigan AI yordamchi. Kod avtomatik ishga tushirilmaydi.", reply_markup=menu())
+        await q.edit_message_text("XenoMaker — Telegram botlar uchun kod loyihalarini o‘zbek tilida tayyorlaydigan AI yordamchi. Kod avtomatik ishga tushirilmaydi.", reply_markup=menu(context))
     elif data.startswith("kind:"):
         kind = data.split(":", 1)[1]
         if kind not in KINDS:
@@ -492,12 +492,12 @@ async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if request == "❌ Bekor qilish":
             context.user_data.clear()
             await update.effective_message.reply_text("AI suhbat bekor qilindi.", reply_markup=ReplyKeyboardRemove())
-            await update.effective_message.reply_text("Asosiy menyu:", reply_markup=menu())
+            await update.effective_message.reply_text("Asosiy menyu:", reply_markup=menu(context))
             return
         if request == "🏠 Menyu":
             context.user_data.clear()
             await update.effective_message.reply_text("Asosiy menyu:", reply_markup=ReplyKeyboardRemove())
-            await update.effective_message.reply_text("Kerakli bo‘limni tanlang:", reply_markup=menu())
+            await update.effective_message.reply_text("Kerakli bo‘limni tanlang:", reply_markup=menu(context))
             return
         if request == "📦 ZIP faylni olish":
             index = context.user_data.get("ai_project_index", -1)
@@ -519,7 +519,7 @@ async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         saved = context.bot_data.get("saved_bots", {}).get(str(update.effective_user.id), [])
         if not isinstance(index, int) or index < 0 or index >= len(saved) or not saved[index].get("files"):
             context.user_data.clear()
-            await update.effective_message.reply_text("Loyiha topilmadi. /start orqali AI bo‘limini qayta oching.", reply_markup=menu())
+            await update.effective_message.reply_text("Loyiha topilmadi. /start orqali AI bo‘limini qayta oching.", reply_markup=menu(context))
             return
         history = context.user_data.setdefault("ai_history", [])
         status = await update.effective_message.reply_text("✨ AI loyihani tahlil qilib, yaxshilayapti...")
@@ -560,7 +560,7 @@ async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         elif action == "ai":
             await ai_cmd(update, context)
         else:
-            await update.effective_message.reply_text("Bo‘limni tanlang yoki /start yuboring.", reply_markup=menu())
+            await update.effective_message.reply_text("Bo‘limni tanlang yoki /start yuboring.", reply_markup=menu(context))
         return
     description = (update.effective_message.text or "").strip()
     template_description = context.user_data.get("template_description")
@@ -600,14 +600,14 @@ async def webapp_data(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
         payload = json.loads(message.web_app_data.data or "{}")
     except (json.JSONDecodeError, AttributeError, TypeError):
-        await message.reply_text("Ilova yuborgan ma’lumotni o‘qib bo‘lmadi. /start orqali qayta oching.", reply_markup=menu())
+        await message.reply_text("Ilova yuborgan ma’lumotni o‘qib bo‘lmadi. /start orqali qayta oching.", reply_markup=menu(context))
         return
 
     action = payload.get("action")
     if action == "create":
         description = str(payload.get("description", "")).strip()
         if len(description) < 12 or len(description) > 3000:
-            await message.reply_text("Bot vazifasi 12–3000 belgi oralig‘ida bo‘lishi kerak.", reply_markup=menu())
+            await message.reply_text("Bot vazifasi 12–3000 belgi oralig‘ida bo‘lishi kerak.", reply_markup=menu(context))
             return
         status = await message.reply_text("⏳ Ilovadagi g‘oyangiz asosida bot loyihasi tayyorlanmoqda...")
         try:
@@ -629,14 +629,14 @@ async def webapp_data(update: Update, context: ContextTypes.DEFAULT_TYPE):
             index = int(payload.get("templateIndex", -1))
             key = list(TEMPLATES.keys())[index]
         except (ValueError, IndexError, TypeError):
-            await message.reply_text("Shablon topilmadi. Ilovani qayta oching.", reply_markup=menu())
+            await message.reply_text("Shablon topilmadi. Ilovani qayta oching.", reply_markup=menu(context))
             return
         title, base = TEMPLATES[key]
         context.user_data.clear()
         context.user_data["kind"] = "custom"
         context.user_data["template_description"] = base
         context.user_data["waiting"] = True
-        await message.reply_text("🧱 Tanlandi: " + title + ". Qo‘shimcha talablaringizni yozing yoki shablonni shu holicha yaratish uchun: Shu holicha yarat", reply_markup=menu())
+        await message.reply_text("🧱 Tanlandi: " + title + ". Qo‘shimcha talablaringizni yozing yoki shablonni shu holicha yaratish uchun: Shu holicha yarat", reply_markup=menu(context))
     elif action == "bots":
         await bots_cmd(update, context)
     elif action == "ai":
@@ -644,10 +644,10 @@ async def webapp_data(update: Update, context: ContextTypes.DEFAULT_TYPE):
         saved = context.bot_data.get("saved_bots", {}).get(str(update.effective_user.id), [])
         editable = [(i, item) for i, item in enumerate(saved) if item.get("files")]
         if not editable:
-            await message.reply_text("Avval bot loyihasini yarating. Keyin AI ustaxonasida uni rivojlantirasiz.", reply_markup=menu())
+            await message.reply_text("Avval bot loyihasini yarating. Keyin AI ustaxonasida uni rivojlantirasiz.", reply_markup=menu(context))
             return
         if len(request) < 8 or len(request) > 3000:
-            await message.reply_text("AI topshirig‘i 8–3000 belgi oralig‘ida bo‘lishi kerak.", reply_markup=menu())
+            await message.reply_text("AI topshirig‘i 8–3000 belgi oralig‘ida bo‘lishi kerak.", reply_markup=menu(context))
             return
         index, project = editable[-1]
         status = await message.reply_text("✨ AI oxirgi loyihangizni tahlil qilib, yangilayapti...")
@@ -664,7 +664,7 @@ async def webapp_data(update: Update, context: ContextTypes.DEFAULT_TYPE):
             log.exception("Mini App AI tahriri bajarilmadi")
             await status.edit_text("AI loyiha tahririda xatolik. Keyinroq qayta urinib ko‘ring.")
     else:
-        await message.reply_text("XenoMaker bosh menyusi:", reply_markup=menu())
+        await message.reply_text("XenoMaker bosh menyusi:", reply_markup=menu(context))
 
 
 def validate_webapp_init_data(init_data: str):
