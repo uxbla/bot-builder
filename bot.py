@@ -243,7 +243,7 @@ async def start_child(bot_id: int, token: str):
         if channel:
             try:
                 member = await child.get_chat_member(channel, message.from_user.id)
-                if member.status not in ("member", "administrator", "creator"):
+                if member.status not in ("member", "administrator", "creator") and not (member.status == "restricted" and getattr(member, "is_member", False)):
                     await message.answer(
                         f"Botdan foydalanish uchun {channel} kanaliga obuna bo‘ling.",
                         reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
@@ -689,23 +689,36 @@ def required_subscription_keyboard(lang: str = "uz"):
         [InlineKeyboardButton(text=t["check"], callback_data="main_sub_check")]
     ])
 
+subscription_check_error: str | None = None
+
 async def has_required_subscription(user_id: int) -> bool:
+    global subscription_check_error
     try:
         member = await manager.get_chat_member(REQUIRED_CHANNEL, user_id)
-        # Telegram ba'zi supergroup holatlarida obunachini "restricted"
-        # deb qaytaradi; is_member=True bo'lsa, u kanal a'zosi hisoblanadi.
         status = getattr(member, "status", "")
         is_member = getattr(member, "is_member", False)
         subscribed = status in ("member", "administrator", "creator") or (status == "restricted" and is_member)
-        log.info("Subscription check: user_id=%s status=%s is_member=%s result=%s", user_id, status, is_member, subscribed)
+        subscription_check_error = None
+        log.info("Subscription check: channel=%s user_id=%s status=%s is_member=%s result=%s",
+                 REQUIRED_CHANNEL, user_id, status, is_member, subscribed)
         return subscribed
     except Exception as exc:
-        log.exception("Majburiy obunani tekshirishda xatolik: channel=%s user_id=%s error=%s", REQUIRED_CHANNEL, user_id, exc)
+        subscription_check_error = str(exc)
+        log.exception("SUBSCRIPTION_CONFIG_ERROR: channel=%s user_id=%s error=%s",
+                      REQUIRED_CHANNEL, user_id, exc)
         return False
 
 async def ask_required_subscription(message: Message):
     lang = await get_language(message.from_user.id)
     t = LANGUAGES[lang]
+    if subscription_check_error:
+        detail = {
+            "uz": "⚠️ Kanal obunasini tekshirishda texnik xatolik. @oqfull kanalida XenoMaker botiga administrator huquqini bering, so‘ng qayta urinib ko‘ring.",
+            "ru": "⚠️ Не удалось проверить подписку. Назначьте бота XenoMaker администратором канала @oqfull и попробуйте снова.",
+            "en": "⚠️ Subscription verification failed. Make XenoMaker an administrator of @oqfull, then try again."
+        }[lang]
+        await message.answer(detail, reply_markup=required_subscription_keyboard(lang))
+        return
     await message.answer("🔒 " + t["subscribe"], reply_markup=required_subscription_keyboard(lang))
 
 async def cmd_start(message: Message):
@@ -973,14 +986,24 @@ async def on_callback(call: CallbackQuery):
             lang = await get_language(uid)
             await call.message.answer("✅ " + LANGUAGES[lang]["welcome"], reply_markup=main_menu(lang))
         else:
-            await call.answer("Avval @oqfull kanaliga obuna bo‘ling.", show_alert=True)
+            if subscription_check_error:
+                await call.answer("Kanal tekshiruvida xatolik: @oqfull kanalida bot administratorligini tekshiring.", show_alert=True)
+            else:
+                await call.answer("Avval @oqfull kanaliga obuna bo‘ling.", show_alert=True)
         return
     if not await has_required_subscription(uid):
-        await call.answer("XenoMaker’dan foydalanish uchun @oqfull kanaliga obuna bo‘ling.", show_alert=True)
-        await call.message.answer(
-            "🔒 Majburiy obuna talab qilinadi.",
-            reply_markup=required_subscription_keyboard()
-        )
+        if subscription_check_error:
+            await call.answer("Kanal tekshiruvi ishlamayapti. @oqfull kanalida bot administratorligini tekshiring.", show_alert=True)
+            await call.message.answer(
+                "⚠️ @oqfull kanaliga kirish huquqi yo‘q. XenoMaker botini kanalga administrator qilib qo‘shing.",
+                reply_markup=required_subscription_keyboard()
+            )
+        else:
+            await call.answer("XenoMaker’dan foydalanish uchun @oqfull kanaliga obuna bo‘ling.", show_alert=True)
+            await call.message.answer(
+                "🔒 Majburiy obuna talab qilinadi.",
+                reply_markup=required_subscription_keyboard()
+            )
         return
     if data == "adm:home":
         if uid in ADMIN_IDS:
