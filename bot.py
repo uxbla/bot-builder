@@ -253,9 +253,13 @@ async def cmd_bots(message: Message):
 
 def admin_menu():
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="📊 Umumiy statistika", callback_data="adm:stats"),
-         InlineKeyboardButton(text="🤖 Botlarni boshqarish", callback_data="adm:bots")],
-        [InlineKeyboardButton(text="✉️ Barcha foydalanuvchilarga xabar", callback_data="adm:broadcast")],
+        [InlineKeyboardButton(text="📊 Statistika", callback_data="adm:stats"),
+         InlineKeyboardButton(text="👥 Foydalanuvchilar", callback_data="adm:users")],
+        [InlineKeyboardButton(text="🤖 Barcha botlar", callback_data="adm:bots")],
+        [InlineKeyboardButton(text="🟢 Faol botlar", callback_data="adm:active"),
+         InlineKeyboardButton(text="🔴 To‘xtatilgan botlar", callback_data="adm:stopped")],
+        [InlineKeyboardButton(text="🕒 Oxirgi yaratilgan botlar", callback_data="adm:recent")],
+        [InlineKeyboardButton(text="📣 Umumiy xabar yuborish", callback_data="adm:broadcast")],
         [InlineKeyboardButton(text="🔄 Yangilash", callback_data="adm:home")]
     ])
 
@@ -265,11 +269,16 @@ async def send_admin_panel(message: Message):
     bots_cur = await db.execute("SELECT COUNT(*), COALESCE(SUM(active),0) FROM bots")
     bots_total, active_total = await bots_cur.fetchone()
     await message.answer(
-        "🛡 XENOMAKER | ADMIN PANEL\n\n"
+        "🛡✨━━━━━━━━━━━━✨🛡\n"
+        "   𝗫𝗲𝗻𝗼𝗠𝗮𝗸𝗲𝗿 | 𝗔𝗗𝗠𝗜𝗡 𝗣𝗔𝗡𝗘𝗟𝗜\n"
+        "🛡✨━━━━━━━━━━━━✨🛡\n\n"
+        "📊 𝗦𝘁𝗮𝘁𝗶𝘀𝘁𝗶𝗸𝗮\n\n"
         f"👥 Foydalanuvchilar: {users_total}\n"
         f"🤖 Jami botlar: {bots_total}\n"
-        f"🟢 Faol botlar: {active_total}\n\n"
-        "Kerakli bo‘limni tanlang:",
+        f"🟢 Ishlayotgan botlar: {active_total}\n"
+        f"🔴 To‘xtatilgan botlar: {bots_total-active_total}\n\n"
+        "💎━━━━━━━━━━━━━━💎\n"
+        "⚙️ Boshqaruv uchun bo‘limni tanlang 👇",
         reply_markup=admin_menu()
     )
 
@@ -459,6 +468,32 @@ async def on_callback(call: CallbackQuery):
         total_users = (await users.fetchone())[0]
         total_bots, active_bots = await bots.fetchone()
         await call.message.answer(f"📊 PLATFORMА STATISTIKASI\n\nFoydalanuvchilar: {total_users}\nBotlar: {total_bots}\nFaol: {active_bots}\nTo‘xtatilgan: {total_bots-active_bots}", reply_markup=admin_menu())
+    elif data in ("adm:users", "adm:active", "adm:stopped", "adm:recent"):
+        if uid not in ADMIN_IDS:
+            await call.answer("Ruxsat yo‘q", show_alert=True)
+            return
+        if data == "adm:users":
+            cur = await db.execute("SELECT username,first_name FROM users ORDER BY created_at DESC LIMIT 20")
+            rows = await cur.fetchall()
+            total_cur = await db.execute("SELECT COUNT(*) FROM users")
+            total = (await total_cur.fetchone())[0]
+            lines = [f"👥 FOYDALANUVCHILAR: {total}", "", "Oxirgi 20 ta foydalanuvchi:"]
+            lines.extend([f"• @{username}" if username else f"• {name or 'Nomsiz foydalanuvchi'}" for username, name in rows])
+            await call.message.answer("\\n".join(lines), reply_markup=admin_menu())
+        else:
+            condition = "active=1" if data == "adm:active" else "active=0" if data == "adm:stopped" else None
+            if data == "adm:recent":
+                cur = await db.execute("SELECT name,username,active,created_at FROM bots ORDER BY created_at DESC LIMIT 10")
+                heading = "🕒 OXIRGI 10 TA BOT"
+            else:
+                cur = await db.execute(f"SELECT name,username,active,created_at FROM bots WHERE {condition} ORDER BY created_at DESC LIMIT 30")
+                heading = "🟢 FAOL BOTLAR" if data == "adm:active" else "🔴 TO‘XTATILGAN BOTLAR"
+            rows = await cur.fetchall()
+            lines = [heading, ""]
+            lines.extend([f"• {name or 'Nomsiz'} (@{username}) — {'Faol' if active else 'To‘xtatilgan'}" for name, username, active, created in rows])
+            if not rows:
+                lines.append("Hozircha ro‘yxat bo‘sh.")
+            await call.message.answer("\\n".join(lines), reply_markup=admin_menu())
     elif data == "adm:broadcast":
         if uid in ADMIN_IDS:
             user_state[uid] = ("admin_broadcast", None)
