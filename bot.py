@@ -1,4 +1,6 @@
 import asyncio
+import base64
+import hashlib
 import logging
 import os
 import re
@@ -463,7 +465,9 @@ async def main():
     if not TOKEN:
         raise RuntimeError("TELEGRAM_BOT_TOKEN environment variable kerak")
     if not FERNET_KEY:
-        raise RuntimeError("FERNET_KEY environment variable kerak. Fernet kalitini oldindan yarating.")
+        derived = hashlib.sha256(("xenomaker-token-key:" + TOKEN).encode()).digest()
+        FERNET_KEY = base64.urlsafe_b64encode(derived).decode()
+        log.warning("FERNET_KEY berilmagan: shifrlash kaliti boshqaruvchi bot tokenidan hosil qilindi.")
     cipher = Fernet(FERNET_KEY.encode())
     await init_db()
     manager = Bot(TOKEN)
