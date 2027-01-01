@@ -1,6 +1,8 @@
 import asyncio
 import base64
 import hashlib
+import hmac
+import json
 import logging
 import os
 import re
@@ -14,7 +16,7 @@ from aiogram.filters import CommandStart, Command
 from aiogram.exceptions import TelegramUnauthorizedError
 from aiogram.types import (
     Message, CallbackQuery, ReplyKeyboardMarkup, KeyboardButton,
-    KeyboardButtonRequestManagedBot, InlineKeyboardMarkup, InlineKeyboardButton
+    KeyboardButtonRequestManagedBot, InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo
 )
 
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
@@ -147,17 +149,21 @@ async def get_owned_bot(owner_id: int, bot_id: int):
     cur = await db.execute("SELECT bot_id,owner_id,username,name,kind,token_enc,active,greeting,required_channel FROM bots WHERE bot_id=? AND owner_id=?", (bot_id, owner_id))
     return await cur.fetchone()
 
-def template_keyboard(kind: str):
+def template_keyboard(kind: str, bot_id: int | None = None):
     layouts = {
         "music": [["🎧 Musiqa katalogi", "🔎 Qidirish"], ["ℹ️ Loyiha haqida"]],
         "movie": [["🎬 Filmlar katalogi", "🔎 Qidirish"], ["🗂 Janrlar", "ℹ️ Loyiha haqida"]],
         "shop": [["🛍 Mahsulotlar", "🛒 Buyurtmalarim"], ["📞 Aloqa", "ℹ️ Do‘kon haqida"]],
         "friends": [["👤 Profil yaratish", "🔎 Do‘stlarni ko‘rish"], ["🛡 Maxfiylik", "ℹ️ Qoidalar"]]
     }
-    return ReplyKeyboardMarkup(
-        keyboard=[[KeyboardButton(text=item) for item in line] for line in layouts.get(kind, [["ℹ️ Ma’lumot"]])],
-        resize_keyboard=True, is_persistent=True
-    )
+    rows = [[KeyboardButton(text=item) for item in line] for line in layouts.get(kind, [["ℹ️ Ma’lumot"]])]
+    if bot_id is not None:
+        public_url = os.getenv("PUBLIC_URL", "https://bot-builder-28lg.onrender.com").rstrip("/")
+        rows.insert(0, [KeyboardButton(
+            text="🚀 Mini App ochish",
+            web_app=WebAppInfo(url=f"{public_url}/miniapp?bot_id={bot_id}")
+        )])
+    return ReplyKeyboardMarkup(keyboard=rows, resize_keyboard=True, is_persistent=True)
 
 
 def template_intro(kind: str):
@@ -224,7 +230,7 @@ async def start_child(bot_id: int, token: str):
                 await message.answer("Obunani tekshirib bo‘lmadi. Kanal username va bot adminligini tekshiring.")
                 return
         greeting = settings[0] or template_intro(settings[3])
-        await message.answer(greeting, reply_markup=template_keyboard(settings[3]))
+        await message.answer(greeting, reply_markup=template_keyboard(settings[3], bot_id))
 
     async def show_catalog(message: Message, search: str = ""):
         cur = await db.execute(
@@ -309,7 +315,7 @@ async def start_child(bot_id: int, token: str):
         await db.commit()
         child_state.pop(message.from_user.id, None)
         await message.answer(f"✅ «{title[:100]}» katalogga qo‘shildi.", reply_markup=template_keyboard(
-            (await (await db.execute("SELECT kind FROM bots WHERE bot_id=?", (bot_id,))).fetchone())[0]
+            (await (await db.execute("SELECT kind FROM bots WHERE bot_id=?", (bot_id,))).fetchone())[0], bot_id
         ))
 
     async def child_text(message: Message):
@@ -344,7 +350,7 @@ async def start_child(bot_id: int, token: str):
             )
             await db.commit()
             child_state.pop(uid, None)
-            await message.answer("✅ Profilingiz saqlandi. Uni /find orqali ko‘rish mumkin.", reply_markup=template_keyboard(kind))
+            await message.answer("✅ Profilingiz saqlandi. Uni /find orqali ko‘rish mumkin.", reply_markup=template_keyboard(kind, bot_id))
             return
         if text_value in ("🎧 Musiqa katalogi", "🎬 Filmlar katalogi", "🛍 Mahsulotlar"):
             await show_catalog(message)
@@ -406,7 +412,7 @@ async def start_child(bot_id: int, token: str):
         elif text_value in ("ℹ️ Loyiha haqida", "ℹ️ Do‘kon haqida"):
             await message.answer(template_intro(kind))
         else:
-            await message.answer("Menyudan kerakli bo‘limni tanlang.", reply_markup=template_keyboard(kind))
+            await message.answer("Menyudan kerakli bo‘limni tanlang.", reply_markup=template_keyboard(kind, bot_id))
 
     async def child_command_profile(message: Message):
         if message.from_user:
@@ -453,7 +459,7 @@ async def start_child(bot_id: int, token: str):
                 member = await child.get_chat_member(channel, call.from_user.id)
                 if member.status in ("member", "administrator", "creator"):
                     await call.message.answer("✅ Obuna tasdiqlandi.", reply_markup=template_keyboard(
-                        (await (await db.execute("SELECT kind FROM bots WHERE bot_id=?", (bot_id,))).fetchone())[0]
+                        (await (await db.execute("SELECT kind FROM bots WHERE bot_id=?", (bot_id,))).fetchone())[0], bot_id
                     ))
                 else:
                     await call.answer("Avval kanalga obuna bo‘ling.", show_alert=True)
@@ -524,6 +530,45 @@ async def start_child(bot_id: int, token: str):
             return
         await call.answer()
 
+
+    async def child_webapp_data(message: Message):
+        if not message.from_user or not message.web_app_data:
+            return
+        try:
+            payload = json.loads(message.web_app_data.data)
+            action = payload.get("action")
+            if action == "open_item":
+                item_id = int(payload.get("item_id", 0))
+                cur = await db.execute(
+                    "SELECT title,description,price,file_id,file_type FROM catalog_items WHERE bot_id=? AND item_id=?",
+                    (bot_id, item_id)
+                )
+                item = await cur.fetchone()
+                if not item:
+                    await message.answer("Material topilmadi.")
+                    return
+                title, description, price, file_id, file_type = item
+                caption = f"{title}\\n{description or ''}" + (f"\\nNarx: {price}" if price else "")
+                if file_id and file_type == "audio":
+                    await message.answer_audio(file_id, caption=caption)
+                elif file_id and file_type == "video":
+                    await message.answer_video(file_id, caption=caption)
+                elif file_id and file_type == "photo":
+                    await message.answer_photo(file_id, caption=caption)
+                else:
+                    await message.answer(caption)
+            elif action == "hide_profile":
+                blocked_id = int(payload.get("user_id", 0))
+                if blocked_id and blocked_id != message.from_user.id:
+                    await db.execute(
+                        "INSERT OR IGNORE INTO friend_blocks(bot_id,user_id,blocked_id) VALUES(?,?,?)",
+                        (bot_id, message.from_user.id, blocked_id)
+                    )
+                    await db.commit()
+                    await message.answer("Profil yashirildi.")
+        except (ValueError, TypeError, json.JSONDecodeError):
+            await message.answer("Mini App so‘rovi noto‘g‘ri.")
+
     dp.message.register(child_start, CommandStart())
     dp.message.register(child_admin, Command("admin"))
     dp.message.register(add_item, Command("additem"))
@@ -536,9 +581,10 @@ async def start_child(bot_id: int, token: str):
             child_state.pop(message.from_user.id, None)
         kind_cur = await db.execute("SELECT kind FROM bots WHERE bot_id=?", (bot_id,))
         kind = (await kind_cur.fetchone())[0]
-        await message.answer("Jarayon bekor qilindi.", reply_markup=template_keyboard(kind))
+        await message.answer("Jarayon bekor qilindi.", reply_markup=template_keyboard(kind, bot_id))
 
     dp.message.register(child_cancel, Command("cancel"))
+    dp.message.register(child_webapp_data, F.web_app_data)
     dp.message.register(child_media, F.audio | F.video | F.photo)
     dp.message.register(child_text, F.text)
     dp.callback_query.register(child_callback)
@@ -1120,6 +1166,115 @@ async def cancel(message: Message):
     user_state.pop(message.from_user.id, None)
     await message.answer("Jarayon bekor qilindi.", reply_markup=main_menu())
 
+
+MINIAPP_HTML = r"""<!doctype html>
+<html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101114"><title>Mini App</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{color-scheme:dark;--bg:#101114;--panel:#1b1d22;--muted:#969ba6;--accent:#6d8cff;--line:#2b2e36}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f7f8fb;font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+header{padding:22px 18px 16px;position:sticky;top:0;background:#101114ed;backdrop-filter:blur(18px);z-index:2;border-bottom:1px solid var(--line)}
+h1{font-size:23px;margin:0 0 5px}header p{color:var(--muted);margin:0;font-size:13px}
+main{padding:16px;max-width:760px;margin:auto}.tools{display:flex;gap:9px;margin-bottom:14px}
+input,textarea{width:100%;border:1px solid var(--line);background:var(--panel);color:white;padding:13px;border-radius:13px;font:inherit;outline:none}
+textarea{min-height:90px;resize:vertical}.card{background:var(--panel);border:1px solid var(--line);padding:15px;border-radius:17px;margin:10px 0}
+.card h3{margin:0 0 7px;font-size:16px}.muted{color:var(--muted);font-size:13px;line-height:1.5}
+button{border:0;background:var(--accent);color:white;border-radius:12px;padding:11px 14px;font:600 14px inherit;cursor:pointer}
+button.secondary{background:#30343d}.price{font-weight:700;margin:10px 0}.empty{padding:36px 12px;text-align:center;color:var(--muted)}
+form{display:grid;gap:10px}.section{font-size:12px;color:var(--muted);letter-spacing:.08em;margin:20px 2px 8px}
+</style></head><body><header><h1 id="title">Mini App</h1><p id="subtitle">Yuklanmoqda…</p></header><main>
+<div class="tools"><input id="search" placeholder="Qidirish..." aria-label="Qidirish"></div>
+<div id="content"></div></main>
+<script>
+const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();
+const params=new URLSearchParams(location.search),botId=Number(params.get('bot_id'));
+const content=document.getElementById('content'),search=document.getElementById('search');
+let state={kind:'',items:[],profiles:[],own:null};
+function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+async function api(action,extra={}){const r=await fetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bot_id:botId,init_data:tg?.initData||'',action,...extra})});const d=await r.json();if(!r.ok)throw Error(d.error||'So‘rov bajarilmadi');return d;}
+function openItem(id){tg?.sendData(JSON.stringify({action:'open_item',item_id:id}));}
+function render(){const q=search.value.trim().toLowerCase();content.innerHTML='';
+if(state.kind==='friends'){content.innerHTML='<div class="section">PROFILINGIZ</div><form id="profile"><input name="name" maxlength="60" placeholder="Ismingiz" required><input name="interests" maxlength="180" placeholder="Qiziqishlaringiz" required><textarea name="bio" maxlength="300" placeholder="Qisqa bio (ixtiyoriy)"></textarea><button>Profilni saqlash</button></form><div class="section">JAMOA PROFILLARI</div>';
+state.profiles.filter(p=>(p.display_name+' '+p.interests+' '+p.bio).toLowerCase().includes(q)).forEach(p=>{const el=document.createElement('article');el.className='card';el.innerHTML='<h3>'+esc(p.display_name)+'</h3><div class="muted">Qiziqishlar: '+esc(p.interests)+'</div><p>'+esc(p.bio)+'</p><button class="secondary" data-hide="'+p.user_id+'">Yashirish</button>';content.append(el);});
+document.getElementById('profile').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target);try{await api('save_profile',{display_name:f.get('name'),interests:f.get('interests'),bio:f.get('bio')});tg?.showAlert('Profil saqlandi');}catch(err){tg?.showAlert(err.message);}});
+content.querySelectorAll('[data-hide]').forEach(b=>b.onclick=()=>{tg?.sendData(JSON.stringify({action:'hide_profile',user_id:Number(b.dataset.hide)}));});
+}else{state.items.filter(p=>(p.title+' '+p.description).toLowerCase().includes(q)).forEach(p=>{const el=document.createElement('article');el.className='card';el.innerHTML='<h3>'+esc(p.title)+'</h3><div class="muted">'+esc(p.description)+'</div>'+(p.price?'<div class="price">'+esc(p.price)+'</div>':'')+'<button data-item="'+p.item_id+'">'+(state.kind==='shop'?'Buyurtma berish':'Telegramda ochish')+'</button>';content.append(el);});
+content.querySelectorAll('[data-item]').forEach(b=>b.onclick=async()=>{const id=Number(b.dataset.item);if(state.kind==='shop'){try{await api('order',{item_id:id});tg?.showAlert('Buyurtma qabul qilindi');}catch(err){tg?.showAlert(err.message);}}else openItem(id);});}
+if(!content.children.length)content.innerHTML='<div class="empty">Hozircha ma’lumot yo‘q.</div>';}
+search.addEventListener('input',render);
+(async()=>{try{if(!botId)throw Error('Bot identifikatori topilmadi');const d=await api('get');state={...state,...d};document.getElementById('title').textContent=d.name||'Mini App';document.getElementById('subtitle').textContent=({music:'Musiqa katalogi',movie:'Video va kino katalogi',shop:'Mahsulotlar va buyurtmalar',friends:'Qiziqishlar jamoasi'})[d.kind]||'Mini App';render();}catch(e){content.innerHTML='<div class="empty">'+esc(e.message)+'</div>';}})();
+</script></main></body></html>"""
+
+def validate_miniapp_data(init_data: str, token: str):
+    values = dict(__import__("urllib.parse", fromlist=["parse_qsl"]).parse_qsl(init_data, keep_blank_values=True))
+    received_hash = values.pop("hash", "")
+    if not received_hash:
+        return None
+    check_string = "\n".join(f"{key}={value}" for key, value in sorted(values.items()))
+    secret = hmac.new(b"WebAppData", token.encode(), hashlib.sha256).digest()
+    calculated = hmac.new(secret, check_string.encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(calculated, received_hash):
+        return None
+    try:
+        auth_date = int(values.get("auth_date", "0"))
+        if abs(datetime.now(timezone.utc).timestamp() - auth_date) > 86400:
+            return None
+        return json.loads(values.get("user", "{}"))
+    except (ValueError, json.JSONDecodeError):
+        return None
+
+async def miniapp_page(request):
+    return web.Response(text=MINIAPP_HTML, content_type="text/html")
+
+async def miniapp_api(request):
+    try:
+        payload = await request.json()
+        bot_id = int(payload.get("bot_id", 0))
+        cur = await db.execute("SELECT token_enc,kind,name,active FROM bots WHERE bot_id=?", (bot_id,))
+        bot_row = await cur.fetchone()
+        if not bot_row or not bot_row[3]:
+            return web.json_response({"error": "Bot faol emas yoki topilmadi."}, status=404)
+        user = validate_miniapp_data(str(payload.get("init_data", "")), decrypt_token(bot_row[0]))
+        if not user or not user.get("id"):
+            return web.json_response({"error": "Telegram sessiyasi tasdiqlanmadi. Mini Appni bot ichidan oching."}, status=401)
+        uid, kind, name = int(user["id"]), bot_row[1], bot_row[2]
+        action = payload.get("action", "get")
+        if action == "get":
+            if kind == "friends":
+                cur = await db.execute("SELECT user_id,display_name,interests,bio FROM friend_profiles WHERE bot_id=? AND user_id!=? ORDER BY created_at DESC LIMIT 50", (bot_id, uid))
+                profiles = [{"user_id":r[0],"display_name":r[1],"interests":r[2],"bio":r[3]} for r in await cur.fetchall()]
+                cur = await db.execute("SELECT display_name,interests,bio FROM friend_profiles WHERE bot_id=? AND user_id=?", (bot_id, uid))
+                own = await cur.fetchone()
+                return web.json_response({"kind":kind,"name":name,"profiles":profiles,"own":own})
+            cur = await db.execute("SELECT item_id,title,description,price FROM catalog_items WHERE bot_id=? ORDER BY item_id DESC LIMIT 100", (bot_id,))
+            items = [{"item_id":r[0],"title":r[1],"description":r[2],"price":r[3]} for r in await cur.fetchall()]
+            return web.json_response({"kind":kind,"name":name,"items":items})
+        if action == "order" and kind == "shop":
+            item_id = int(payload.get("item_id", 0))
+            cur = await db.execute("SELECT 1 FROM catalog_items WHERE bot_id=? AND item_id=?", (bot_id,item_id))
+            if not await cur.fetchone():
+                return web.json_response({"error":"Mahsulot topilmadi."}, status=404)
+            await db.execute("INSERT INTO shop_orders(bot_id,user_id,item_id,created_at) VALUES(?,?,?,?)",(bot_id,uid,item_id,datetime.now(timezone.utc).isoformat()))
+            await db.commit()
+            owner_cur = await db.execute("SELECT owner_id FROM bots WHERE bot_id=?", (bot_id,))
+            owner_id = (await owner_cur.fetchone())[0]
+            await manager.send_message(owner_id, f"🧾 Mini App orqali yangi buyurtma. Mahsulot ID: {item_id}. Mijoz ID: {uid}")
+            return web.json_response({"ok":True})
+        if action == "save_profile" and kind == "friends":
+            display_name = str(payload.get("display_name","")).strip()[:60]
+            interests = str(payload.get("interests","")).strip()[:180]
+            bio = str(payload.get("bio","")).strip()[:300]
+            if not display_name or not interests:
+                return web.json_response({"error":"Ism va qiziqishlar majburiy."}, status=400)
+            await db.execute("INSERT INTO friend_profiles(bot_id,user_id,display_name,interests,bio,created_at) VALUES(?,?,?,?,?,?) ON CONFLICT(bot_id,user_id) DO UPDATE SET display_name=excluded.display_name,interests=excluded.interests,bio=excluded.bio",(bot_id,uid,display_name,interests,bio,datetime.now(timezone.utc).isoformat()))
+            await db.commit()
+            return web.json_response({"ok":True})
+        return web.json_response({"error":"Noma’lum amal."}, status=400)
+    except Exception:
+        log.exception("Mini App API xatosi")
+        return web.json_response({"error":"Serverda xatolik yuz berdi."}, status=500)
+
 async def main():
     global cipher, manager, FERNET_KEY
     if not TOKEN:
@@ -1151,6 +1306,8 @@ async def main():
     async def health(request):
         return web.json_response({"ok": True, "service": "xenomaker-manager"})
     app.router.add_get("/", health)
+    app.router.add_get("/miniapp", miniapp_page)
+    app.router.add_post("/api/miniapp", miniapp_api)
     app.router.add_get("/healthz", health)
     runner = web.AppRunner(app)
     await runner.setup()
