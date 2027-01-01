@@ -1,6 +1,6 @@
 services:
-  - type: web
-    name: bot_builder
+  - type: worker
+    name: xenomaker-manager
     runtime: python
     buildCommand: pip install -r requirements.txt
     startCommand: python bot.py
@@ -8,7 +8,9 @@ services:
     envVars:
       - key: TELEGRAM_BOT_TOKEN
         sync: false
-      - key: GEMINI_KEY
+      - key: FERNET_KEY
         sync: false
-      - key: GEMINI_MODEL
-        value: gemini-3.5-flash-lite
+      - key: ADMIN_IDS
+        value: ""
+      - key: DATABASE_PATH
+        value: xenomaker.sqlite3
