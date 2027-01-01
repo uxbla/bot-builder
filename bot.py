@@ -362,7 +362,7 @@ async def gemini_generate(prompt, timeout):
     raise RuntimeError("Gemini xizmatidan javob olinmadi.")
 
 
-async def make_project(kind, experience, description):
+async def make_project(kind, experience, description, language="uz"):
     if not GEMINI_KEY:
         raise RuntimeError("GEMINI_KEY sozlanmagan.")
     prompt = f"""Sen tajribali Python Telegram bot dasturchisisan. Python 3.11 va python-telegram-bot 21.x bilan ISHLAYDIGAN, ishga tushirishga tayyor loyiha yarat.
@@ -371,7 +371,7 @@ Foydalanuvchi tajribasi: {experience}
 Talablar: {description}
 
 MAJBURIY TALABLAR:
-- Barcha foydalanuvchi interfeysi matnlari o‘zbek tilida bo‘lsin.
+- Barcha foydalanuvchi interfeysi matnlari {LANGS.get(language, 'O‘zbekcha')} tilida bo‘lsin.
 - bot.py to‘liq ishlaydigan kod bo‘lsin: /start, /help, menyu tugmalari, callback handlerlar va xatolarni boshqarish.
 - Har bir tugma haqiqiy funksiyani bajarsin. Tugma bosilganda ishlamaydigan yoki faqat bezak bo‘lgan funksiya bo‘lmasin.
 - Kerakli ma’lumotlar foydalanuvchilar kesimida saqlansin. Qayta ishga tushganda yo‘qolmasligi kerak bo‘lsa, SQLite ishlat.
@@ -411,7 +411,7 @@ Faqat quyidagi formatda JSON qaytar:
     data["files"] = safe
     return data
 
-async def refine_project(project, request, history=None):
+async def refine_project(project, request, history=None, language="uz"):
     if not GEMINI_KEY:
         raise RuntimeError("GEMINI_KEY sozlanmagan.")
     existing = [{"name": name, "content": content} for name, content in project.get("files", [])]
@@ -425,7 +425,7 @@ Mavjud fayllar JSON: {json.dumps(existing, ensure_ascii=False)}
 
 QOIDALAR:
 - Mavjud ishlayotgan funksiyalarni saqla, faqat talabga muvofiq o‘zgartir.
-- Barcha interfeys matnlari o‘zbek tilida bo‘lsin.
+- Barcha interfeys matnlari {LANGS.get(language, 'O‘zbekcha')} tilida bo‘lsin.
 - Barcha callback va tugmalar real ishlasin.
 - Token, parol va API kalitlarni kodga yozma yoki chat orqali so‘rama.
 - Python kodini to‘liq va sintaktik to‘g‘ri qaytar. TODO, pass yoki placeholder bo‘lmasin.
@@ -518,7 +518,7 @@ async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         history = context.user_data.setdefault("ai_history", [])
         status = await update.effective_message.reply_text("✨ AI loyihani tahlil qilib, yaxshilayapti...")
         try:
-            project = await refine_project(saved[index], request, history[-10:])
+            project = await refine_project(saved[index], request, history[-10:], get_lang(context))
             filename = re.sub(r"[^A-Za-z0-9_-]+", "-", str(project.get("project_name", saved[index].get("name", "telegram-bot")))).strip("-")[:40] or "telegram-bot"
             saved[index] = {"name": str(project.get("project_name", saved[index].get("name", "Bot loyihasi")))[:80], "summary": str(project.get("summary", ""))[:180], "files": project["files"]}
             history.append({"user": request, "assistant": str(project.get("summary", "Loyiha yangilandi"))[:500]})
@@ -572,7 +572,7 @@ async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["waiting"] = False
     status = await update.effective_message.reply_text(tr(context, "generating"))
     try:
-        project = await make_project(context.user_data.get("kind", "other"), "tajriba talab qilinmaydi", description)
+        project = await make_project(context.user_data.get("kind", "other"), "tajriba talab qilinmaydi", description, get_lang(context))
         filename = re.sub(r"[^A-Za-z0-9_-]+", "-", str(project.get("project_name", "telegram-bot"))).strip("-")[:40] or "telegram-bot"
         saved_bots = context.bot_data.setdefault("saved_bots", {}).setdefault(str(update.effective_user.id), [])
         saved_bots.append({"name": str(project.get("project_name", "Bot loyihasi"))[:80], "summary": str(project.get("summary", ""))[:180], "files": project["files"]})
@@ -605,7 +605,7 @@ async def webapp_data(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
         status = await message.reply_text("⏳ Ilovadagi g‘oyangiz asosida bot loyihasi tayyorlanmoqda...")
         try:
-            project = await make_project("other", "tajriba talab qilinmaydi", description)
+            project = await make_project("other", "tajriba talab qilinmaydi", description, context.bot_data.get("user_languages", {}).get(str(update.effective_user.id), "uz"))
             saved = context.bot_data.setdefault("saved_bots", {}).setdefault(str(update.effective_user.id), [])
             saved.append({"name": str(project.get("project_name", "Bot loyihasi"))[:80], "summary": str(project.get("summary", ""))[:180], "files": project["files"]})
             del saved[:-20]
@@ -646,7 +646,7 @@ async def webapp_data(update: Update, context: ContextTypes.DEFAULT_TYPE):
         index, project = editable[-1]
         status = await message.reply_text("✨ AI oxirgi loyihangizni tahlil qilib, yangilayapti...")
         try:
-            refined = await refine_project(project, request, [])
+            refined = await refine_project(project, request, [], context.bot_data.get('user_languages', {}).get(str(update.effective_user.id), 'uz'))
             saved[index] = {"name": str(refined.get("project_name", project.get("name", "Bot")))[:80], "summary": str(refined.get("summary", ""))[:180], "files": refined["files"]}
             filename = re.sub(r"[^A-Za-z0-9_-]+", "-", saved[index]["name"]).strip("-")[:40] or "telegram-bot"
             await status.edit_text("✅ Loyiha yangilandi.")
@@ -939,7 +939,7 @@ async def api_create(request):
     if len(description) < 12 or len(description) > 3000:
         raise web.HTTPBadRequest(text="Vazifa 12–3000 belgi oralig‘ida bo‘lishi kerak.")
     try:
-        project = await make_project("other", "standart", description)
+        project = await make_project("other", "standart", description, request.app["telegram_app"].bot_data.get("user_languages", {}).get(user_id, "uz"))
         saved = request.app["telegram_app"].bot_data.setdefault("saved_bots", {}).setdefault(user_id, [])
         saved.append({"name": str(project.get("project_name", "Bot loyihasi"))[:80],
                       "summary": str(project.get("summary", ""))[:180],
@@ -974,7 +974,7 @@ async def api_refine(request):
     if index < 0 or index >= len(saved) or not saved[index].get("files"):
         raise web.HTTPNotFound(text="Loyiha topilmadi.")
     try:
-        refined = await refine_project(saved[index], instruction, [])
+        refined = await refine_project(saved[index], instruction, [], request.app['telegram_app'].bot_data.get('user_languages', {}).get(user_id, 'uz'))
         saved[index] = {"name": str(refined.get("project_name", saved[index].get("name", "Bot")))[:80],
                         "summary": str(refined.get("summary", ""))[:180],
                         "files": refined["files"]}
