@@ -1,24 +1,37 @@
-# BRUZ Bot Builder
+# XenoMaker Bot Builder
 
-O‘zbek tilida ishlaydigan Telegram bot yaratish yordamchisi.
+O‘zbek tilidagi Telegram bot yasovchi bot. Interfeys to‘liq Telegram chatida ishlaydi, Mini App yo‘q.
 
-## Imkoniyatlar
-- Yordamchi, AI yordamchi, maxsus va boshqa turdagi botlar
-- Bot yaratish tajribasini so‘rash
-- Foydalanuvchi g‘oyasi asosida Python kod va loyiha fayllarini yaratish
-- ZIP arxiv yuborish
-- /start, /create, /help va /cancel buyruqlari
+## Texnologiyalar
+- Python 3.11+
+- aiogram 3.28.2
+- SQLite (aiosqlite)
+- Telegram Managed Bots API
 
-## Muhim
-Telegram yangi bot tokenini faqat rasmiy @BotFather beradi. BRUZ Bot Builder token yaratmaydi va maxfiy tokenni chatga yuborishni so‘ramaydi. U kod loyihasini yaratadi, lekin kodni avtomatik ishga tushirmaydi.
+## Muhim ishlash prinsipi
+Foydalanuvchi yangi bot yaratishni tanlaganda Telegram’ning rasmiy Managed Bot oynasi ochiladi. Tasdiqlangan bot tokeni boshqaruvchi bot tomonidan `getManagedBotToken` orqali olinadi va Fernet bilan shifrlangan holda SQLite’da saqlanadi. Yaratilgan botlar XenoMaker markaziy worker’i orqali ishlaydi. Demak, foydalanuvchiga alohida server kerak emas, lekin XenoMaker serveri doimiy ishlashi shart.
 
-## Render
-1. Repozitoriyani Render'ga ulang va render.yaml orqali Background Worker yarating.
-2. Environment bo‘limida TELEGRAM_BOT_TOKEN va GEMINI_KEY qiymatlarini kiriting.
-3. GEMINI_MODEL qiymatini gemini-2.5-flash qilib qoldiring.
-4. Deploy tugagach, botga /start yuboring.
+## Render sozlamalari
+1. Repository'ni Render Background Worker sifatida ulang.
+2. `TELEGRAM_BOT_TOKEN` qiymatiga boshqaruvchi bot tokenini kiriting.
+3. `FERNET_KEY` uchun quyidagi buyruq bilan kalit yarating va Environment'ga kiriting:
+   `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`
+4. SQLite ma’lumotlari deploylar orasida saqlanishi uchun Render persistent disk kerak. Disk ulanmagan bepul worker qayta ishga tushganda ma’lumotlar yo‘qolishi mumkin.
+5. @BotFather orqali boshqaruvchi botga boshqa botlarni boshqarish ruxsatini yoqing.
 
-## Lokal ishga tushirish
-Python 3.11+ kerak. requirements.txt kutubxonalarini o‘rnating, TELEGRAM_BOT_TOKEN va GEMINI_KEY muhit o‘zgaruvchilarini belgilang, keyin python bot.py buyrug‘ini bajaring.
+## Xususiyatlar
+- Bot turi: musiqa, kino, qiziqishlar asosida do‘st topish, do‘kon
+- Managed Bot orqali yangi bot ochish
+- Token orqali mavjud botni ulash
+- Botlar ro‘yxati va statistika
+- Xabar tarqatish
+- Salomlashish matni
+- Majburiy obuna
+- Admin ID qo‘shish
+- Botni to‘xtatish, yoqish va ro‘yxatdan o‘chirish
 
-Haqiqiy kalitlarni GitHub'ga yuklamang. .env.example faqat namuna.
+## Xavfsizlik
+- Bot tokenlari GitHub'ga yozilmaydi; SQLite ichida shifrlanadi.
+- Haqiqiy kalitlarni repository'ga joylamang.
+- Do‘st topish shabloni romantik tanishuv emas; maxfiylik va bloklash qoidalariga rioya qiling.
+- Musiqa va video katalogiga faqat tarqatishga ruxsat berilgan materiallarni joylang.
