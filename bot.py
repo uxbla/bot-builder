@@ -24,6 +24,7 @@ from aiogram.types import (
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 DB_PATH = os.getenv("DATABASE_PATH", "xenomaker.sqlite3")
 FERNET_KEY = os.getenv("FERNET_KEY", "").strip()
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
 ADMIN_IDS = {int(x) for x in os.getenv("ADMIN_IDS", "5342599864,7060961318").split(",") if x.strip().isdigit()}
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("xenomaker")
@@ -47,11 +48,13 @@ manager: Bot | None = None
 child_tasks: dict[int, asyncio.Task] = {}
 child_bots: dict[int, Bot] = {}
 user_state: dict[int, tuple[str, str | None]] = {}
+ai_history: dict[int, list[dict[str, str]]] = {}
+ai_pending: dict[int, dict] = {}
 
 LANGUAGES = {
-    "uz": {"name":"🇺🇿 O‘zbekcha","create":"➕ Bot yaratish","bots":"🤖 Botlarim","help":"📖 Qo‘llanma","profile":"👤 Profilim","premium":"💎 Premium","support":"🆘 Yordam","language":"🌐 Til","welcome":"XenoMaker’ga xush kelibsiz!","choose":"Kerakli bo‘limni tanlang.","language_saved":"Til o‘zgartirildi: O‘zbekcha","guide":"Qo‘llanma","guide_text":"1. Bot yaratish bo‘limiga kiring.\n2. Bot turini tanlang.\n3. Yangi bot yaratish tugmasini bosing.\n4. Botlarim bo‘limidan boshqaring."},
-    "ru": {"name":"🇷🇺 Русский","create":"➕ Создать бота","bots":"🤖 Мои боты","help":"📖 Руководство","profile":"👤 Профиль","premium":"💎 Премиум","support":"🆘 Помощь","language":"🌐 Язык","welcome":"Добро пожаловать в XenoMaker!","choose":"Выберите нужный раздел.","language_saved":"Язык изменён: Русский","guide":"Руководство","guide_text":"1. Откройте создание бота.\n2. Выберите тип.\n3. Нажмите «Создать нового бота».\n4. Управляйте ботом в разделе «Мои боты»."},
-    "en": {"name":"🇬🇧 English","create":"➕ Create bot","bots":"🤖 My bots","help":"📖 Guide","profile":"👤 My profile","premium":"💎 Premium","support":"🆘 Help","language":"🌐 Language","welcome":"Welcome to XenoMaker!","choose":"Choose a section to continue.","language_saved":"Language changed: English","guide":"Guide","guide_text":"1. Open Create bot.\n2. Choose a bot type.\n3. Tap Create new bot.\n4. Manage it in My bots."}
+    "uz": {"name":"🇺🇿 O‘zbekcha","create":"➕ Bot yaratish","bots":"🤖 Botlarim","help":"📖 Qo‘llanma","profile":"👤 Profilim","premium":"💎 Premium","support":"🆘 Yordam","language":"🌐 Til","ai":"🧠 AI yordamchi","welcome":"XenoMaker’ga xush kelibsiz!","choose":"Kerakli bo‘limni tanlang.","language_saved":"Til o‘zgartirildi: O‘zbekcha","guide":"Qo‘llanma","guide_text":"1. Bot yaratish bo‘limiga kiring.\n2. Bot turini tanlang.\n3. Yangi bot yaratish tugmasini bosing.\n4. Botlarim bo‘limidan boshqaring."},
+    "ru": {"name":"🇷🇺 Русский","create":"➕ Создать бота","bots":"🤖 Мои боты","help":"📖 Руководство","profile":"👤 Профиль","premium":"💎 Премиум","support":"🆘 Помощь","language":"🌐 Язык","ai":"🧠 AI-помощник","welcome":"Добро пожаловать в XenoMaker!","choose":"Выберите нужный раздел.","language_saved":"Язык изменён: Русский","guide":"Руководство","guide_text":"1. Откройте создание бота.\n2. Выберите тип.\n3. Нажмите «Создать нового бота».\n4. Управляйте ботом в разделе «Мои боты»."},
+    "en": {"name":"🇬🇧 English","create":"➕ Create bot","bots":"🤖 My bots","help":"📖 Guide","profile":"👤 My profile","premium":"💎 Premium","support":"🆘 Help","language":"🌐 Language","ai":"🧠 AI assistant","welcome":"Welcome to XenoMaker!","choose":"Choose a section to continue.","language_saved":"Language changed: English","guide":"Guide","guide_text":"1. Open Create bot.\n2. Choose a bot type.\n3. Tap Create new bot.\n4. Manage it in My bots."}
 }
 
 async def get_language(user_id: int) -> str:
@@ -63,9 +66,9 @@ def main_menu(lang: str = "uz"):
     t = LANGUAGES.get(lang, LANGUAGES["uz"])
     return ReplyKeyboardMarkup(keyboard=[
         [KeyboardButton(text=t["create"]), KeyboardButton(text=t["bots"])],
-        [KeyboardButton(text=t["help"]), KeyboardButton(text=t["profile"])],
-        [KeyboardButton(text=t["premium"]), KeyboardButton(text=t["support"])],
-        [KeyboardButton(text=t["language"])]
+        [KeyboardButton(text=t["ai"]), KeyboardButton(text=t["help"])],
+        [KeyboardButton(text=t["profile"]), KeyboardButton(text=t["premium"])],
+        [KeyboardButton(text=t["support"]), KeyboardButton(text=t["language"])]
     ], resize_keyboard=True, is_persistent=True)
 
 def language_keyboard():
@@ -754,6 +757,122 @@ async def cmd_profile(message: Message):
 async def cmd_help(message: Message):
     await message.answer("📖 Qo‘llanma\n1. Bot yaratish bo‘limiga kiring.\n2. Bot turini tanlang.\n3. Yangi bot yaratish tugmasini bosing va Telegram oynasida tasdiqlang.\n4. Botlarim bo‘limidan boshqaring.\n\nBotlar ishlashi uchun XenoMaker markaziy serveri doimiy ishlashi kerak.")
 
+def ai_keyboard(action: dict | None):
+    if not action or action.get("type") == "none":
+        return None
+    label = {
+        "set_greeting": "✅ Salomlashishni o‘zgartirish",
+        "rename_bot": "✅ Bot nomini o‘zgartirish",
+        "pause_bot": "⏸ Botni to‘xtatish",
+        "resume_bot": "▶️ Botni yoqish",
+        "create_bot": "➕ Shu turdagi botni yaratish"
+    }.get(action.get("type"))
+    if not label:
+        return None
+    callback = "ai:create" if action["type"] == "create_bot" else "ai:apply"
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text=label, callback_data=callback)
+    ]])
+
+async def ask_gemini(user_id: int, prompt: str, lang: str):
+    api_key = os.getenv("GEMINI_KEY", "").strip()
+    if not api_key:
+        return {"reply": "Gemini API kaliti topilmadi. Render Environment’da GEMINI_KEY nomli kalit mavjudligini tekshiring.", "action": None}
+    cur = await db.execute(
+        "SELECT bot_id,name,username,kind,active,greeting FROM bots WHERE owner_id=? ORDER BY created_at DESC LIMIT 15",
+        (user_id,)
+    )
+    rows = await cur.fetchall()
+    bot_context = [
+        {"id": r[0], "name": r[1], "username": r[2], "type": r[3], "active": bool(r[4]), "greeting": r[5] or ""}
+        for r in rows
+    ]
+    language_name = {"uz": "o‘zbek", "ru": "rus", "en": "ingliz"}[lang]
+    system_text = (
+        "Sen XenoMaker ichidagi amaliy AI yordamchisan. Foydalanuvchiga Telegram bot yaratish, "
+        "sozlash, xatolarni tushunish, g‘oya va matn tayyorlashda yordam ber. "
+        f"Javoblarni {language_name} tilida yoz. Qisqa, aniq va amaliy bo‘l. "
+        "Faqat foydalanuvchi aniq o‘zgartirishni so‘raganda action taklif qil. "
+        "Hech qachon bot tokeni yoki maxfiy kalitni so‘rama. "
+        "Faqat quyidagi JSON shaklida javob ber: "
+        '{"reply":"foydalanuvchiga javob","action":{"type":"none|set_greeting|rename_bot|pause_bot|resume_bot|create_bot","bot_id":0,"value":"","kind":"music|movie|friends|shop"}}. '
+        "Agar o‘zgartirish so‘ralmasa type=none bo‘lsin. "
+        "Botni yaratish so‘ralsa create_bot va mos kind tanla. "
+        "Tahrirlashda faqat berilgan botlar ro‘yxatidagi ID ni ishlat. "
+        "set_greeting uchun value yangi salomlashish matni, rename_bot uchun yangi nom bo‘lsin. "
+        "Noaniq bo‘lsa avval bitta aniqlashtiruvchi savol ber va action=none qil. "
+        "Botni o‘zgartirishni o‘zing bajarganingni aytma, foydalanuvchi tasdiqlashi kerak."
+    )
+    history = ai_history.setdefault(user_id, [])
+    contents = [{"role": x["role"], "parts": [{"text": x["text"]}]} for x in history[-8:]]
+    contents.append({"role": "user", "parts": [{"text": prompt}]})
+    payload = {
+        "systemInstruction": {"parts": [{"text": system_text + "\nFoydalanuvchining botlari: " + json.dumps(bot_context, ensure_ascii=False)}]},
+        "contents": contents,
+        "generationConfig": {"temperature": 0.45, "maxOutputTokens": 900}
+    }
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
+    timeout = aiohttp.ClientTimeout(total=45)
+    try:
+        async with aiohttp.ClientSession(timeout=timeout) as session:
+            async with session.post(url, headers={"x-goog-api-key": api_key}, json=payload) as response:
+                data = await response.json(content_type=None)
+                if response.status != 200:
+                    log.error("Gemini API xatosi: HTTP %s | %s", response.status, str(data)[:700])
+                    if response.status == 429:
+                        return {"reply": "AI so‘rovlari limiti vaqtincha tugadi. Birozdan keyin qayta urinib ko‘ring.", "action": None}
+                    if response.status in (401, 403):
+                        return {"reply": "Gemini API kaliti yoki loyiha ruxsatida muammo bor. Render’dagi GEMINI_KEY sozlamasini tekshirish kerak.", "action": None}
+                    return {"reply": f"Gemini xizmati hozir javob bermadi (HTTP {response.status}). Keyinroq qayta urinib ko‘ring.", "action": None}
+        candidates = data.get("candidates") or []
+        parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
+        raw = "".join(str(p.get("text", "")) for p in parts).strip()
+        if not raw:
+            return {"reply": "AI javobi bo‘sh qaytdi. Savolni boshqacha yozib ko‘ring.", "action": None}
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError:
+            start, end = raw.find("{"), raw.rfind("}")
+            if start < 0 or end <= start:
+                return {"reply": raw[:3500], "action": None}
+            try:
+                parsed = json.loads(raw[start:end + 1])
+            except json.JSONDecodeError:
+                return {"reply": raw[:3500], "action": None}
+        reply = str(parsed.get("reply", "")).strip()[:3500] or "Qanday yordam kerakligini yozing."
+        action = parsed.get("action") if isinstance(parsed.get("action"), dict) else None
+        allowed = {"set_greeting", "rename_bot", "pause_bot", "resume_bot", "create_bot"}
+        if not action or action.get("type") not in allowed:
+            action = None
+        elif action["type"] == "create_bot":
+            if action.get("kind") not in KINDS:
+                action = None
+            else:
+                action = {"type": "create_bot", "kind": action["kind"]}
+        else:
+            try:
+                bot_id = int(action.get("bot_id", 0))
+            except (TypeError, ValueError):
+                bot_id = 0
+            owned = {int(r[0]) for r in rows}
+            if bot_id not in owned:
+                action = None
+            else:
+                value = str(action.get("value", "")).strip()[:1000]
+                if action["type"] in ("set_greeting", "rename_bot") and not value:
+                    action = None
+                else:
+                    action = {"type": action["type"], "bot_id": bot_id, "value": value}
+        history.extend([{"role": "user", "text": prompt[:2000]}, {"role": "model", "text": reply}])
+        ai_history[user_id] = history[-12:]
+        return {"reply": reply, "action": action}
+    except asyncio.TimeoutError:
+        return {"reply": "AI javobi kechikyapti. Birozdan keyin yana urinib ko‘ring.", "action": None}
+    except (aiohttp.ClientError, ValueError, KeyError, TypeError):
+        log.exception("Gemini bilan ishlashda xatolik")
+        return {"reply": "AI bilan bog‘lanishda xatolik yuz berdi. Keyinroq qayta urinib ko‘ring.", "action": None}
+
+
 async def on_text(message: Message):
     if not message.from_user:
         return
@@ -766,6 +885,9 @@ async def on_text(message: Message):
         await cmd_create(message)
     elif text == t["bots"] or text == "🤖 Botlarim":
         await cmd_bots(message)
+    elif text == t["ai"] or text in ("🧠 AI yordamchi", "🧠 AI-помощник", "🧠 AI assistant"):
+        user_state[message.from_user.id] = ("ai", None)
+        await message.answer("🧠 XenoMaker AI\\n\\nBot yaratish, tahrirlash, sozlash yoki xatolarni tushuntirish bo‘yicha savolingizni yozing. Bekor qilish: /cancel", reply_markup=main_menu(lang))
     elif text == t["help"] or text == "📖 Qo‘llanma":
         await message.answer(t["guide"] + "\n" + t["guide_text"], reply_markup=main_menu(lang))
     elif text == t["profile"] or text == "👤 Profilim":
@@ -782,6 +904,14 @@ async def on_text(message: Message):
             await message.answer("Menyudan bo‘lim tanlang.", reply_markup=main_menu())
             return
         action, kind = state
+        if action == "ai":
+            await message.bot.send_chat_action(message.chat.id, "typing")
+            result = await ask_gemini(message.from_user.id, text, lang)
+            pending = result.get("action")
+            if pending:
+                ai_pending[message.from_user.id] = pending
+            await message.answer(result["reply"], reply_markup=ai_keyboard(pending))
+            return
         if action == "token":
             token = text
             try:
@@ -924,6 +1054,82 @@ async def on_text(message: Message):
 async def on_callback(call: CallbackQuery):
     data = call.data or ""
     uid = call.from_user.id
+    if data == "ai:apply":
+        pending = ai_pending.get(uid)
+        if not pending or pending.get("type") == "create_bot":
+            await call.answer("Tasdiqlash uchun amal topilmadi.", show_alert=True)
+            return
+        bot_id = int(pending["bot_id"])
+        row = await get_owned_bot(uid, bot_id)
+        if not row:
+            ai_pending.pop(uid, None)
+            await call.answer("Bu bot sizga tegishli emas yoki topilmadi.", show_alert=True)
+            return
+        try:
+            kind = pending["type"]
+            if kind == "set_greeting":
+                await db.execute("UPDATE bots SET greeting=? WHERE bot_id=? AND owner_id=?", (pending["value"][:1000], bot_id, uid))
+                await db.commit()
+                result_text = "✅ Botning salomlashish matni yangilandi."
+            elif kind == "rename_bot":
+                target = child_bots.get(bot_id)
+                temporary = target is None
+                if temporary:
+                    target = Bot(decrypt_token(row[5]))
+                await target.set_my_name(name=pending["value"][:64])
+                await db.execute("UPDATE bots SET name=? WHERE bot_id=? AND owner_id=?", (pending["value"][:64], bot_id, uid))
+                await db.commit()
+                if temporary:
+                    await target.session.close()
+                result_text = "✅ Bot nomi yangilandi."
+            elif kind in ("pause_bot", "resume_bot"):
+                active = 0 if kind == "pause_bot" else 1
+                await db.execute("UPDATE bots SET active=? WHERE bot_id=? AND owner_id=?", (active, bot_id, uid))
+                await db.commit()
+                if active:
+                    await start_child(bot_id, decrypt_token(row[5]))
+                else:
+                    await stop_child(bot_id)
+                result_text = "✅ Bot ishga tushirildi." if active else "⏸ Bot to‘xtatildi."
+            else:
+                result_text = "Bu amal qo‘llab-quvvatlanmaydi."
+            ai_pending.pop(uid, None)
+            await call.message.answer(result_text, reply_markup=main_menu(await get_language(uid)))
+        except Exception:
+            log.exception("AI taklif qilgan amalni bajarishda xatolik")
+            await call.message.answer("Amal bajarilmadi. Bot sozlamalarini tekshiring.")
+        await call.answer()
+        return
+    if data == "ai:create":
+        pending = ai_pending.get(uid)
+        kind = (pending or {}).get("kind")
+        if not pending or pending.get("type") != "create_bot" or kind not in KINDS:
+            await call.answer("Yaratish so‘rovi topilmadi.", show_alert=True)
+            return
+        user_state[uid] = ("managed", kind)
+        ai_pending.pop(uid, None)
+        try:
+            me = await manager.get_me()
+            if not getattr(me, "can_manage_bots", False):
+                await manager.set_my_settings(can_manage_bots=True)
+                me = await manager.get_me()
+            if not getattr(me, "can_manage_bots", False):
+                user_state.pop(uid, None)
+                await call.message.answer("Telegram bot yaratish ruxsati yoqilmagan. BotFather sozlamalarini tekshiring.")
+            else:
+                kb = ReplyKeyboardMarkup(keyboard=[[
+                    KeyboardButton(text="🆕 Telegram orqali bot yaratish",
+                        request_managed_bot=KeyboardButtonRequestManagedBot(
+                            request_id=call.message.message_id, suggested_name="Yangi bot"
+                        ))
+                ]], resize_keyboard=True, one_time_keyboard=True)
+                await call.message.answer("AI tavsiya qilgan bot turini yaratish uchun Telegram tugmasini bosing va yaratishni tasdiqlang.", reply_markup=kb)
+        except Exception:
+            log.exception("AI orqali bot yaratish oynasini ochishda xatolik")
+            user_state.pop(uid, None)
+            await call.message.answer("Bot yaratish oynasini ochib bo‘lmadi. Keyinroq urinib ko‘ring.")
+        await call.answer()
+        return
     if data.startswith("language:"):
         selected = data.split(":", 1)[1]
         if selected not in LANGUAGES:
@@ -1228,6 +1434,7 @@ async def managed_bot_created(message: Message):
 
 async def cancel(message: Message):
     user_state.pop(message.from_user.id, None)
+    ai_pending.pop(message.from_user.id, None)
     await message.answer("Jarayon bekor qilindi.", reply_markup=main_menu())
 
 
