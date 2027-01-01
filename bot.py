@@ -117,6 +117,9 @@ async def init_db():
     await db.execute("""CREATE TABLE IF NOT EXISTS friend_blocks(
         bot_id INTEGER NOT NULL, user_id INTEGER NOT NULL, blocked_id INTEGER NOT NULL,
         PRIMARY KEY(bot_id,user_id,blocked_id))""")
+    await db.execute("""CREATE TABLE IF NOT EXISTS music_likes(
+        bot_id INTEGER NOT NULL, user_id INTEGER NOT NULL, item_id INTEGER NOT NULL,
+        PRIMARY KEY(bot_id,user_id,item_id))""")
     await db.commit()
 
 def encrypt_token(token: str) -> str:
@@ -1203,43 +1206,36 @@ async def cancel(message: Message):
 
 
 MINIAPP_HTML = r"""<!doctype html>
-<html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#101114"><title>Mini App</title>
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101114"><title>XenoMaker Music</title><script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-:root{color-scheme:dark;--bg:#101114;--panel:#1b1d22;--muted:#969ba6;--accent:#6d8cff;--line:#2b2e36}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f7f8fb;font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-header{padding:22px 18px 16px;position:sticky;top:0;background:#101114ed;backdrop-filter:blur(18px);z-index:2;border-bottom:1px solid var(--line)}
-h1{font-size:23px;margin:0 0 5px}header p{color:var(--muted);margin:0;font-size:13px}
-main{padding:16px;max-width:760px;margin:auto}.tools{display:flex;gap:9px;margin-bottom:14px}
-input,textarea{width:100%;border:1px solid var(--line);background:var(--panel);color:white;padding:13px;border-radius:13px;font:inherit;outline:none}
-textarea{min-height:90px;resize:vertical}.card{background:var(--panel);border:1px solid var(--line);padding:15px;border-radius:17px;margin:10px 0}
-.card h3{margin:0 0 7px;font-size:16px}.muted{color:var(--muted);font-size:13px;line-height:1.5}
-button{border:0;background:var(--accent);color:white;border-radius:12px;padding:11px 14px;font:600 14px inherit;cursor:pointer}
-button.secondary{background:#30343d}.price{font-weight:700;margin:10px 0}.empty{padding:36px 12px;text-align:center;color:var(--muted)}
-form{display:grid;gap:10px}.section{font-size:12px;color:var(--muted);letter-spacing:.08em;margin:20px 2px 8px}
-</style></head><body><header><h1 id="title">Mini App</h1><p id="subtitle">Yuklanmoqda…</p></header><main>
-<div class="tools"><input id="search" placeholder="Qidirish..." aria-label="Qidirish"></div>
-<div id="content"></div></main>
+:root{color-scheme:dark;--bg:#090b0a;--panel:#171a18;--muted:#a2aaa4;--green:#1ed760}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f7f9f7;font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding-bottom:112px}
+header{padding:23px 18px 16px;background:linear-gradient(135deg,#153c27,#101713 72%);border-bottom:1px solid #292e2a}h1{font-size:27px;margin:0 0 5px}header p{color:#c0c9c1;margin:0;font-size:13px}
+main{padding:16px;max-width:760px;margin:auto}.search{width:100%;border:0;background:#252a26;color:white;padding:14px 16px;border-radius:12px;font:inherit;outline:none;margin:14px 0}
+.tabs{display:flex;gap:8px;overflow:auto;padding:3px 0 12px}.tab{background:#242925;color:#e7eee8;border:0;border-radius:22px;padding:9px 15px;font-weight:650;white-space:nowrap}.tab.active{background:var(--green);color:#07150b}
+.section{font-size:12px;color:var(--muted);letter-spacing:.1em;margin:20px 2px 10px;font-weight:700}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.track{min-width:0;background:var(--panel);border-radius:15px;padding:12px;border:1px solid #202621}.cover{height:112px;border-radius:10px;background:linear-gradient(145deg,#245b39,#14231a);display:grid;place-items:center;font-size:35px;margin-bottom:10px}
+.track h3{font-size:14px;margin:0 0 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.muted{color:var(--muted);font-size:12px;line-height:1.45}.actions{display:flex;gap:7px;margin-top:10px}.actions button{flex:1}
+.btn{border:0;border-radius:20px;padding:9px 12px;background:var(--green);color:#07150b;font-weight:750;font-size:12px}.btn.secondary{background:#303832;color:#f4f7f4}
+.empty{padding:40px 12px;text-align:center;color:var(--muted);grid-column:1/-1}.player{position:fixed;bottom:0;left:0;right:0;background:#18221b;border-top:1px solid #344438;padding:10px 14px calc(10px + env(safe-area-inset-bottom));z-index:5}
+.now{display:flex;align-items:center;gap:10px}.mini-cover{width:42px;height:42px;border-radius:7px;background:#245b39;display:grid;place-items:center}.now-meta{min-width:0;flex:1}.now-meta b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.now-meta span{font-size:11px;color:#aab7ac}
+.play{width:38px;height:38px;border-radius:50%;border:0;background:var(--green);color:#061009;font-size:17px;font-weight:800}audio{width:100%;height:28px;margin-top:5px;accent-color:var(--green)}
+@media(min-width:600px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.cover{height:140px}}
+</style></head><body><header><h1 id="title">Musiqa</h1><p id="subtitle">Tinglang. Saqlang. Kutubxonangizni yarating.</p></header>
+<main><input class="search" id="search" placeholder="Qo‘shiq yoki ijrochini qidirish..." aria-label="Qidirish"><div class="tabs"><button class="tab active" data-tab="home">Barchasi</button><button class="tab" data-tab="liked">Sevimlilar</button><button class="tab" data-tab="library">Kutubxona</button></div><div class="section" id="sectionTitle">SIZ UCHUN</div><div id="content" class="grid"></div></main>
+<div class="player"><div class="now"><div class="mini-cover">♫</div><div class="now-meta"><b id="playingTitle">Qo‘shiq tanlanmagan</b><span id="playingArtist">XenoMaker Music</span></div><button class="play" id="playBtn">▶</button></div><audio id="audio" controls preload="none"></audio></div>
 <script>
-const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();
-const params=new URLSearchParams(location.search),botId=Number(params.get('bot_id'));
-const content=document.getElementById('content'),search=document.getElementById('search');
-let state={kind:'',items:[],profiles:[],own:null};
+const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();const botId=Number(new URLSearchParams(location.search).get('bot_id'));const content=document.getElementById('content'),search=document.getElementById('search'),audio=document.getElementById('audio');let state={items:[],liked:[],tab:'home',blobUrl:null};
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 async function api(action,extra={}){const r=await fetch('/api/miniapp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bot_id:botId,init_data:tg?.initData||'',action,...extra})});const d=await r.json();if(!r.ok)throw Error(d.error||'So‘rov bajarilmadi');return d;}
-function openItem(id){tg?.sendData(JSON.stringify({action:'open_item',item_id:id}));}
-function render(){const q=search.value.trim().toLowerCase();content.innerHTML='';
-if(state.kind==='friends'){content.innerHTML='<div class="section">PROFILINGIZ</div><form id="profile"><input name="name" maxlength="60" placeholder="Ismingiz" required><input name="interests" maxlength="180" placeholder="Qiziqishlaringiz" required><textarea name="bio" maxlength="300" placeholder="Qisqa bio (ixtiyoriy)"></textarea><button>Profilni saqlash</button></form><div class="section">JAMOA PROFILLARI</div>';
-state.profiles.filter(p=>(p.display_name+' '+p.interests+' '+p.bio).toLowerCase().includes(q)).forEach(p=>{const el=document.createElement('article');el.className='card';el.innerHTML='<h3>'+esc(p.display_name)+'</h3><div class="muted">Qiziqishlar: '+esc(p.interests)+'</div><p>'+esc(p.bio)+'</p><button class="secondary" data-hide="'+p.user_id+'">Yashirish</button>';content.append(el);});
-document.getElementById('profile').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target);try{await api('save_profile',{display_name:f.get('name'),interests:f.get('interests'),bio:f.get('bio')});tg?.showAlert('Profil saqlandi');}catch(err){tg?.showAlert(err.message);}});
-content.querySelectorAll('[data-hide]').forEach(b=>b.onclick=()=>{tg?.sendData(JSON.stringify({action:'hide_profile',user_id:Number(b.dataset.hide)}));});
-}else{state.items.filter(p=>(p.title+' '+p.description).toLowerCase().includes(q)).forEach(p=>{const el=document.createElement('article');el.className='card';el.innerHTML='<h3>'+esc(p.title)+'</h3><div class="muted">'+esc(p.description)+'</div>'+(p.price?'<div class="price">'+esc(p.price)+'</div>':'')+'<button data-item="'+p.item_id+'">'+(state.kind==='shop'?'Buyurtma berish':'Telegramda ochish')+'</button>';content.append(el);});
-content.querySelectorAll('[data-item]').forEach(b=>b.onclick=async()=>{const id=Number(b.dataset.item);if(state.kind==='shop'){try{await api('order',{item_id:id});tg?.showAlert('Buyurtma qabul qilindi');}catch(err){tg?.showAlert(err.message);}}else openItem(id);});}
-if(!content.children.length)content.innerHTML='<div class="empty">Hozircha ma’lumot yo‘q.</div>';}
-search.addEventListener('input',render);
-(async()=>{try{if(!botId)throw Error('Bot identifikatori topilmadi');const d=await api('get');state={...state,...d};document.getElementById('title').textContent=d.name||'Mini App';document.getElementById('subtitle').textContent=({music:'Musiqa katalogi',movie:'Video va kino katalogi',shop:'Mahsulotlar va buyurtmalar',friends:'Qiziqishlar jamoasi'})[d.kind]||'Mini App';render();}catch(e){content.innerHTML='<div class="empty">'+esc(e.message)+'</div>';}})();
-</script></main></body></html>"""
+function draw(){const q=search.value.trim().toLowerCase();let list=state.items.filter(x=>(x.title+' '+x.description).toLowerCase().includes(q));if(state.tab!=='home')list=list.filter(x=>state.liked.includes(x.item_id));document.getElementById('sectionTitle').textContent=state.tab==='home'?'YANGI VA TAVSIYA ETILGAN':'SEVIMLILAR KUTUBXONASI';content.innerHTML='';if(!list.length){content.innerHTML='<div class="empty">Bu yerda hozircha qo‘shiq yo‘q.</div>';return;}
+list.forEach(x=>{const el=document.createElement('article');el.className='track';el.innerHTML='<div class="cover">♫</div><h3>'+esc(x.title)+'</h3><div class="muted">'+esc(x.description||'XenoMaker Music')+'</div><div class="actions"><button class="btn" data-play="'+x.item_id+'">▶ Tinglash</button><button class="btn secondary" data-like="'+x.item_id+'">'+(state.liked.includes(x.item_id)?'♥':'＋')+'</button></div>';content.append(el);});
+content.querySelectorAll('[data-play]').forEach(b=>b.onclick=()=>play(Number(b.dataset.play)));content.querySelectorAll('[data-like]').forEach(b=>b.onclick=async()=>{try{const d=await api('like',{item_id:Number(b.dataset.like)});state.liked=d.liked?[...new Set([...state.liked,Number(b.dataset.like)])]:state.liked.filter(v=>v!==Number(b.dataset.like));draw();}catch(e){tg?.showAlert(e.message);}});}
+async function play(id){const item=state.items.find(x=>x.item_id===id);if(!item?.has_audio){tg?.showAlert('Bu trekka audio fayl biriktirilmagan.');return;}document.getElementById('playingTitle').textContent=item.title;document.getElementById('playingArtist').textContent=item.description||'XenoMaker Music';try{const r=await fetch('/api/music/stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bot_id:botId,item_id:id,init_data:tg?.initData||''})});if(!r.ok){const d=await r.json();throw Error(d.error||'Audio yuklanmadi');}const blob=await r.blob();if(state.blobUrl)URL.revokeObjectURL(state.blobUrl);state.blobUrl=URL.createObjectURL(blob);audio.src=state.blobUrl;await audio.play();document.getElementById('playBtn').textContent='Ⅱ';}catch(e){tg?.showAlert(e.message);}}
+document.getElementById('playBtn').onclick=()=>{if(audio.paused){audio.play().catch(()=>{});document.getElementById('playBtn').textContent='Ⅱ';}else{audio.pause();document.getElementById('playBtn').textContent='▶';}};audio.addEventListener('ended',()=>document.getElementById('playBtn').textContent='▶');
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{state.tab=b.dataset.tab;document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));draw();});search.addEventListener('input',draw);
+(async()=>{try{if(!botId)throw Error('Bot identifikatori topilmadi');const d=await api('get');state={...state,...d};document.getElementById('title').textContent=d.kind==='music'?'Music':'Mini App';document.getElementById('subtitle').textContent=d.kind==='music'?'Sevimli treklaringiz bir joyda':'XenoMaker katalogi';draw();}catch(e){content.innerHTML='<div class="empty">'+esc(e.message)+'</div>';}})();
+</script></body></html>"""
 
 def validate_miniapp_data(init_data: str, token: str):
     values = dict(__import__("urllib.parse", fromlist=["parse_qsl"]).parse_qsl(init_data, keep_blank_values=True))
@@ -1262,6 +1258,41 @@ def validate_miniapp_data(init_data: str, token: str):
 async def miniapp_page(request):
     return web.Response(text=MINIAPP_HTML, content_type="text/html")
 
+
+async def music_stream(request):
+    temp_bot = None
+    try:
+        payload = await request.json()
+        bot_id = int(payload.get("bot_id", 0))
+        item_id = int(payload.get("item_id", 0))
+        cur = await db.execute("SELECT token_enc,kind,active FROM bots WHERE bot_id=?", (bot_id,))
+        row = await cur.fetchone()
+        if not row or row[1] != "music" or not row[2]:
+            return web.json_response({"error":"Musiqa boti faol emas."}, status=404)
+        user = validate_miniapp_data(str(payload.get("init_data", "")), decrypt_token(row[0]))
+        if not user or not user.get("id"):
+            return web.json_response({"error":"Telegram sessiyasi tasdiqlanmadi."}, status=401)
+        cur = await db.execute("SELECT file_id FROM catalog_items WHERE bot_id=? AND item_id=? AND file_type='audio'", (bot_id,item_id))
+        item = await cur.fetchone()
+        if not item or not item[0]:
+            return web.json_response({"error":"Audio fayl topilmadi."}, status=404)
+        bot = child_bots.get(bot_id)
+        if bot is None:
+            temp_bot = Bot(decrypt_token(row[0]))
+            bot = temp_bot
+        telegram_file = await bot.get_file(item[0])
+        if not telegram_file.file_path:
+            return web.json_response({"error":"Telegram audio manzilini bermadi."}, status=502)
+        audio_buffer = await bot.download_file(telegram_file.file_path)
+        return web.Response(body=audio_buffer.getvalue(), content_type="audio/mpeg",
+                            headers={"Cache-Control":"private, no-store","Accept-Ranges":"none"})
+    except Exception:
+        log.exception("Mini App musiqa oqimida xatolik")
+        return web.json_response({"error":"Audio ijro etishda server xatosi."}, status=500)
+    finally:
+        if temp_bot is not None:
+            await temp_bot.session.close()
+
 async def miniapp_api(request):
     try:
         payload = await request.json()
@@ -1282,9 +1313,25 @@ async def miniapp_api(request):
                 cur = await db.execute("SELECT display_name,interests,bio FROM friend_profiles WHERE bot_id=? AND user_id=?", (bot_id, uid))
                 own = await cur.fetchone()
                 return web.json_response({"kind":kind,"name":name,"profiles":profiles,"own":own})
-            cur = await db.execute("SELECT item_id,title,description,price FROM catalog_items WHERE bot_id=? ORDER BY item_id DESC LIMIT 100", (bot_id,))
-            items = [{"item_id":r[0],"title":r[1],"description":r[2],"price":r[3]} for r in await cur.fetchall()]
-            return web.json_response({"kind":kind,"name":name,"items":items})
+            cur = await db.execute("SELECT item_id,title,description,price,file_type FROM catalog_items WHERE bot_id=? ORDER BY item_id DESC LIMIT 300", (bot_id,))
+            items = [{"item_id":r[0],"title":r[1],"description":r[2],"price":r[3],"has_audio":r[4]=="audio"} for r in await cur.fetchall()]
+            cur = await db.execute("SELECT item_id FROM music_likes WHERE bot_id=? AND user_id=?", (bot_id, uid))
+            liked = [r[0] for r in await cur.fetchall()]
+            return web.json_response({"kind":kind,"name":name,"items":items,"liked":liked})
+        if action == "like" and kind == "music":
+            item_id = int(payload.get("item_id", 0))
+            cur = await db.execute("SELECT 1 FROM catalog_items WHERE bot_id=? AND item_id=? AND file_type='audio'", (bot_id,item_id))
+            if not await cur.fetchone():
+                return web.json_response({"error":"Audio trek topilmadi."}, status=404)
+            cur = await db.execute("SELECT 1 FROM music_likes WHERE bot_id=? AND user_id=? AND item_id=?", (bot_id,uid,item_id))
+            if await cur.fetchone():
+                await db.execute("DELETE FROM music_likes WHERE bot_id=? AND user_id=? AND item_id=?", (bot_id,uid,item_id))
+                liked = False
+            else:
+                await db.execute("INSERT OR IGNORE INTO music_likes(bot_id,user_id,item_id) VALUES(?,?,?)", (bot_id,uid,item_id))
+                liked = True
+            await db.commit()
+            return web.json_response({"ok":True,"liked":liked})
         if action == "order" and kind == "shop":
             item_id = int(payload.get("item_id", 0))
             cur = await db.execute("SELECT 1 FROM catalog_items WHERE bot_id=? AND item_id=?", (bot_id,item_id))
@@ -1343,6 +1390,7 @@ async def main():
     app.router.add_get("/", health)
     app.router.add_get("/miniapp", miniapp_page)
     app.router.add_post("/api/miniapp", miniapp_api)
+    app.router.add_post("/api/music/stream", music_stream)
     app.router.add_get("/healthz", health)
     runner = web.AppRunner(app)
     await runner.setup()
