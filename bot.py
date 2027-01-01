@@ -370,7 +370,7 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["ai_history"] = []
         await q.edit_message_text(
             "Tanlandi: " + str(project.get("name", "Loyiha")) + "\n\nNimani yaxshilash kerakligini yozing. Masalan: dizaynni yangila, yangi bo‘lim qo‘sh, xatolarni tuzat yoki kodni optimallashtir. AI loyihani tahrir qilib, yangilangan ZIP yuboradi.")
-        await q.message.reply_text(tr(context, "ai_started"), reply_markup=ai_controls())
+        await q.message.reply_text(tr(context, "ai_started"), reply_markup=ai_controls(context))
     elif data == "ai_cancel":
         context.user_data.pop("waiting_ai", None)
         context.user_data.pop("ai_project_index", None)
@@ -607,15 +607,15 @@ async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             del history[:-10]
             await status.edit_text("✅ O‘zgarishlar saqlandi. AI bilan davom etishingiz mumkin.")
             await update.effective_message.reply_document(document=zip_project(project), filename=filename + ".zip", caption="Yangilangan loyiha.")
-            await update.effective_message.reply_text("AI suhbat davom etmoqda. Keyingi o‘zgarishni yozing.", reply_markup=ai_controls())
+            await update.effective_message.reply_text(tr(context, "ai_started"), reply_markup=ai_controls(context))
         except httpx.HTTPStatusError as exc:
             log.exception("AI loyiha tahriri HTTP xatosi")
             await status.edit_text("AI xizmatida xatolik: HTTP " + str(exc.response.status_code) + ".")
-            await update.effective_message.reply_text("Talabni o‘zgartirib qayta urinib ko‘ring yoki sessiyani bekor qiling.", reply_markup=ai_controls())
+            await update.effective_message.reply_text(tr(context, "not_found"), reply_markup=ai_controls(context))
         except Exception:
             log.exception("AI loyiha tahriri bajarilmadi")
             await status.edit_text("Loyihani yangilashda xatolik. Talabni aniqlashtirib, qayta urinib ko‘ring.")
-            await update.effective_message.reply_text("AI suhbat davom etmoqda. Yangi talab yuborishingiz mumkin.", reply_markup=ai_controls())
+            await update.effective_message.reply_text(tr(context, "ai_started"), reply_markup=ai_controls(context))
         return
     if not context.user_data.get("waiting"):
         context.user_data["_language"] = context.bot_data.setdefault("user_languages", {}).get(str(update.effective_user.id), context.user_data.get("_language", "uz"))
@@ -641,7 +641,7 @@ async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     description = (update.effective_message.text or "").strip()
     template_description = context.user_data.get("template_description")
     if template_description:
-        if description.lower() in ("shu holicha yarat", "shunday yarat", "yarat"):
+        if description.lower() in ("shu holicha yarat", "shunday yarat", "yarat", "создать как есть", "создать без изменений", "create as is"):
             description = template_description
         else:
             description = template_description + "\n\nQo‘shimcha talablar: " + description
