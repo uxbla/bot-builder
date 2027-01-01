@@ -182,12 +182,12 @@ def kinds_menu(context):
 
 def home_menu(context):
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton(tr(context, "new_bot"), callback_data="create")],
-        [InlineKeyboardButton(tr(context, "my_bots"), callback_data="my_bots")],
-        [InlineKeyboardButton(tr(context, "ready_templates"), callback_data="templates")],
-        [InlineKeyboardButton(tr(context, "ai"), callback_data="ai")],
-        [InlineKeyboardButton(tr(context, "language"), callback_data="language")],
-        [InlineKeyboardButton(tr(context, "help"), callback_data="guide")],
+        [InlineKeyboardButton("＋ " + tr(context, "new_bot"), callback_data="create")],
+        [InlineKeyboardButton("▦ " + tr(context, "ready_templates"), callback_data="templates"),
+         InlineKeyboardButton("✳ " + tr(context, "ai"), callback_data="ai")],
+        [InlineKeyboardButton("⌘ " + tr(context, "my_bots"), callback_data="my_bots"),
+         InlineKeyboardButton("ⓘ " + tr(context, "help"), callback_data="guide")],
+        [InlineKeyboardButton("⚙ " + tr(context, "language"), callback_data="language")],
     ])
 
 
