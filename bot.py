@@ -29,8 +29,11 @@ log = logging.getLogger("xenomaker-bot")
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
 GEMINI_KEY = os.getenv("GEMINI_KEY", "")
 MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
-KINDS = {"support": "Yordamchi bot", "ai": "AI yordamchi bot", "custom": "Maxsus bot", "other": "Boshqa bot"}
+KINDS = {"music": "Musiqa bot", "movies": "Kino bot", "friends": "Qiziqishlar bo‘yicha do‘st topish bot", "shop": "Onlayn do‘kon bot"}
 TEMPLATES = {
+    "music": ("Musiqa bot", "Faqat bot egasi yuklagan yoki tarqatish huquqiga ega bo‘lgan audio fayllar katalogi, qidiruv va admin boshqaruvi. Ruxsatsiz tarqatish bo‘lmasin."),
+    "movies": ("Kino bot", "Faqat litsenziyalangan yoki huquq egasi ruxsat bergan video va havolalar katalogi, janrlar, qidiruv va admin boshqaruvi. Ruxsatsiz nusxalarni tarqatmasin."),
+    "friends": ("Do‘st topish bot", "Romantik tanishuvsiz, umumiy qiziqishlar asosida do‘stlar topish. Maxfiylik, bloklash, shikoyat va moderator nazorati bo‘lsin. Voyaga yetmaganlarni kattalar xizmatlariga yo‘naltirmasin."),
     "faq": ("Savol-javob bot", "Tez-tez so‘raladigan savollarga menyu orqali javob beradigan FAQ bot."),
     "shop": ("Onlayn do‘kon bot", "Mahsulotlar katalogi, savat, buyurtma yuborish va admin xabarnomasi bo‘lgan do‘kon bot."),
     "quiz": ("Test va viktorina bot", "Savollar, javob variantlari, ball hisoblash va yakuniy natija ko‘rsatadigan test bot."),
@@ -46,23 +49,40 @@ TEMPLATES = {
 
 def menu():
     return ReplyKeyboardMarkup(
-        [[KeyboardButton(
-            "🚀 XenoMaker ilovasini ochish",
-            web_app=WebAppInfo(url="https://xenomaker-miniapp.onrender.com")
-        )]],
+        [[KeyboardButton("Bot yaratish"), KeyboardButton("Mening botlarim")],
+         [KeyboardButton("Shablonlar"), KeyboardButton("AI ustaxona")]],
         resize_keyboard=True,
         is_persistent=True,
-        input_field_placeholder="XenoMaker ilovasini oching"
+        input_field_placeholder="Kerakli bo‘limni tanlang"
     )
+
+
+def kinds_menu():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("Musiqa bot", callback_data="tpl:music")],
+        [InlineKeyboardButton("Kino bot", callback_data="tpl:movies")],
+        [InlineKeyboardButton("Do‘st topish bot", callback_data="tpl:friends")],
+        [InlineKeyboardButton("Onlayn do‘kon bot", callback_data="tpl:shop")],
+        [InlineKeyboardButton("Menyu", callback_data="home")],
+    ])
+
+
+def home_menu():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("Yangi bot yaratish", callback_data="create")],
+        [InlineKeyboardButton("Mening botlarim", callback_data="my_bots")],
+        [InlineKeyboardButton("Tayyor shablonlar", callback_data="templates")],
+        [InlineKeyboardButton("AI ustaxona", callback_data="ai")],
+        [InlineKeyboardButton("Yordam", callback_data="guide")],
+    ])
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear()
     await update.effective_message.reply_text(
         "XenoMaker — Telegram bot yaratish studiyasi.\n\n"
-        "Botlaringizni shu yerda, Mini App ichida yaratasiz. "
-        "Quyidagi tugmani bosing:",
-        reply_markup=menu()
+        "Bu yerning o‘zida bot turini tanlang, vazifasini yozing va AI yordamida loyiha yarating.",
+        reply_markup=home_menu()
     )
 
 
@@ -103,21 +123,21 @@ async def templates_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def set_commands(app):
-    from telegram import BotCommand, MenuButtonWebApp
+    from telegram import BotCommand
     await app.bot.set_my_commands([
-        BotCommand("start", "XenoMaker ilovasini ochish")
+        BotCommand("start", "Bosh menyu"),
+        BotCommand("create", "Yangi bot yaratish"),
+        BotCommand("bots", "Mening botlarim"),
+        BotCommand("templates", "Tayyor shablonlar"),
+        BotCommand("ai", "AI ustaxona"),
+        BotCommand("help", "Yordam"),
+        BotCommand("cancel", "Jarayonni bekor qilish"),
     ])
-    await app.bot.set_chat_menu_button(
-        menu_button=MenuButtonWebApp(
-            text="Ilovani ochish",
-            web_app=WebAppInfo(url="https://xenomaker-miniapp.onrender.com")
-        )
-    )
 
 
 async def create(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear()
-    await update.effective_message.reply_text("Qanday turdagi bot yaratamiz?", reply_markup=kinds_menu())
+    await update.effective_message.reply_text("Qaysi turdagi bot kerak?", reply_markup=kinds_menu())
 
 async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear()
@@ -129,10 +149,10 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
     data = q.data or ""
     if data in ("home", "cancel"):
         context.user_data.clear()
-        await q.edit_message_text("Asosiy menyu:", reply_markup=menu())
+        await q.edit_message_text("Asosiy menyu:", reply_markup=home_menu())
     elif data == "create":
         context.user_data.clear()
-        await q.edit_message_text("Qanday turdagi bot yaratamiz?", reply_markup=kinds_menu())
+        await q.edit_message_text("Qaysi turdagi bot kerak?", reply_markup=kinds_menu())
     elif data == "no_idea":
         await q.edit_message_text(
             "Muammo emas. Avval Telegram’da @BotFather’ni oching:\n\n"
@@ -147,9 +167,9 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 [InlineKeyboardButton("⬅️ Orqaga", callback_data="create")],
             ]))
     elif data == "templates":
-        rows = [[InlineKeyboardButton(f"{i}. {item[0]}", callback_data=f"tpl:{key}")] for i, (key, item) in enumerate(TEMPLATES.items(), 1)]
-        rows.append([InlineKeyboardButton("⬅️ Menyu", callback_data="home")])
-        await q.edit_message_text("🧱 Tayyor bot shablonlari\n\nKerakli turini tanlang. Keyin uni o‘zingizga moslab yaratishingiz mumkin.", reply_markup=InlineKeyboardMarkup(rows))
+        rows = [[InlineKeyboardButton(item[0], callback_data=f"tpl:{key}")] for key, item in TEMPLATES.items()]
+        rows.append([InlineKeyboardButton("Menyu", callback_data="home")])
+        await q.edit_message_text("Tayyor shablondan birini tanlang:", reply_markup=InlineKeyboardMarkup(rows))
     elif data.startswith("tpl:"):
         key = data.split(":", 1)[1]
         if key not in TEMPLATES:
@@ -438,7 +458,17 @@ async def text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await update.effective_message.reply_text("AI suhbat davom etmoqda. Yangi talab yuborishingiz mumkin.", reply_markup=ai_controls())
         return
     if not context.user_data.get("waiting"):
-        await update.effective_message.reply_text("Bot yaratish uchun /create buyrug‘ini yuboring.", reply_markup=menu())
+        shortcut = (update.effective_message.text or "").strip().lower()
+        if shortcut == "bot yaratish":
+            await create(update, context)
+        elif shortcut == "mening botlarim":
+            await bots_cmd(update, context)
+        elif shortcut == "shablonlar":
+            await templates_cmd(update, context)
+        elif shortcut == "ai ustaxona":
+            await ai_cmd(update, context)
+        else:
+            await update.effective_message.reply_text("Bo‘limni tanlang yoki /start yuboring.", reply_markup=menu())
         return
     description = (update.effective_message.text or "").strip()
     template_description = context.user_data.get("template_description")
@@ -1113,6 +1143,14 @@ def main():
     request = HTTPXRequest(connect_timeout=25, read_timeout=25, write_timeout=25, pool_timeout=25)
     telegram_app = Application.builder().token(TOKEN).request(request).persistence(persistence).build()
     telegram_app.add_handler(CommandHandler("start", start))
+    telegram_app.add_handler(CommandHandler("create", create))
+    telegram_app.add_handler(CommandHandler("bots", bots_cmd))
+    telegram_app.add_handler(CommandHandler("templates", templates_cmd))
+    telegram_app.add_handler(CommandHandler("ai", ai_cmd))
+    telegram_app.add_handler(CommandHandler("help", help_cmd))
+    telegram_app.add_handler(CommandHandler("cancel", cancel))
+    telegram_app.add_handler(CommandHandler("refresh", refresh))
+    telegram_app.add_handler(CallbackQueryHandler(buttons))
     telegram_app.add_handler(MessageHandler(filters.StatusUpdate.WEB_APP_DATA, webapp_data))
     telegram_app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, text_message))
     log.info("XenoMaker ishga tushmoqda")
