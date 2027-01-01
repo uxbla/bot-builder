@@ -457,8 +457,10 @@ async def start_child(bot_id: int, token: str):
                     ))
                 else:
                     await call.answer("Avval kanalga obuna bo‘ling.", show_alert=True)
+                    return
             except Exception:
                 await call.answer("Obunani tekshirib bo‘lmadi.", show_alert=True)
+                return
         elif data.startswith("item:"):
             item_id = int(data.split(":", 1)[1])
             cur = await db.execute(
@@ -510,7 +512,6 @@ async def start_child(bot_id: int, token: str):
                                  (bot_id, call.from_user.id, blocked_id))
                 await db.commit()
                 await call.message.edit_reply_markup(reply_markup=None)
-                await call.answer("Profil yashirildi.")
         elif data.startswith("orderdone:"):
             if not await child_is_admin(bot_id, call.from_user.id):
                 await call.answer("Ruxsat yo‘q", show_alert=True)
@@ -520,6 +521,7 @@ async def start_child(bot_id: int, token: str):
             await db.commit()
             await call.message.edit_reply_markup(reply_markup=None)
             await call.answer("Buyurtma qabul qilindi.")
+            return
         await call.answer()
 
     dp.message.register(child_start, CommandStart())
@@ -529,7 +531,14 @@ async def start_child(bot_id: int, token: str):
     dp.message.register(child_command_profile, Command("profile"))
     dp.message.register(child_find, Command("find"))
     dp.message.register(child_delete_profile, Command("deleteprofile"))
-    dp.message.register(cancel, Command("cancel"))
+    async def child_cancel(message: Message):
+        if message.from_user:
+            child_state.pop(message.from_user.id, None)
+        kind_cur = await db.execute("SELECT kind FROM bots WHERE bot_id=?", (bot_id,))
+        kind = (await kind_cur.fetchone())[0]
+        await message.answer("Jarayon bekor qilindi.", reply_markup=template_keyboard(kind))
+
+    dp.message.register(child_cancel, Command("cancel"))
     dp.message.register(child_media, F.audio | F.video | F.photo)
     dp.message.register(child_text, F.text)
     dp.callback_query.register(child_callback)
